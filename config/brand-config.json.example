@@ -1,0 +1,31 @@
+{
+    "BRANDS": {
+        "ABC": {
+            "MODELS": [
+                "ABC12",
+                "ABC16"
+            ],
+            "INSPEC_REQUIREMENTS": {
+                "TARGET_CW": 2.0,
+                "TOLERANCE_CW": 0.14,
+                "TARGET_ME": 8.0,
+                "TOLERANCE_ME": 0.25,
+                "TARGET_BE": 10.0,
+                "TOLERANCE_BE": 0.25
+            }
+        },
+        "XYZ": {
+            "MODELS": [
+                "XYZ12"
+            ],
+            "INSPEC_REQUIREMENTS": {
+                "TARGET_CW": 1.9,
+                "TOLERANCE_CW": 0.1,
+                "TARGET_ME": 7.5,
+                "TOLERANCE_ME": 0.2,
+                "TARGET_BE": 9.5,
+                "TOLERANCE_BE": 0.2
+            }
+        }
+    }
+}

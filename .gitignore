@@ -1,3 +1,21 @@
+#
+.vscode/
+
+# TLS certificate and private key: never commit these
+certs/
+
+# Each device's own settings. Only the .example templates are committed: copy them, or use
+# server-setting.bat, client-setting.bat and brand-setting.bat to create the real files.
+config/*.json
+
+# Created while running: the last report sent (server) and the last response ID (client)
+cache/
+# Where older versions kept them
+last_report_sent.json
+last_report_sent.json.tmp
+last-response.json
+last-response.json.tmp
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
@@ -158,9 +176,6 @@ venv/
 ENV/
 env.bak/
 venv.bak/
-
-# Conda environments
-conda-meta/
 
 # Spyder project settings
 .spyderproject

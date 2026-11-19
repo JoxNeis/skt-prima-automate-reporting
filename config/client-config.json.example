@@ -1,0 +1,23 @@
+{
+    "MASTER_DATA": {
+        "EXCEL_PATH": "C:\\Path\\To\\Master Data.xlsx",
+        "SHEET_NAME": "IPC SKT"
+    },
+    "GROUP_MODELS": {
+        "G01 - CELL 1": "ABC12",
+        "G01 - CELL 2": "ABC16",
+        "G02 - CELL 1": "XYZ12"
+    },
+    "SERVER_IP_ADDRESSES": [
+        {
+            "MACHINE_NAME": "DEVICE-01",
+            "MACHINE_SERIAL_CODE": "000-0000-001",
+            "IP_ADDRESS": "192.168.50.1"
+        },
+        {
+            "MACHINE_NAME": "DEVICE-02",
+            "MACHINE_SERIAL_CODE": "000-0000-002",
+            "IP_ADDRESS": "192.168.50.2"
+        }
+    ]
+}
