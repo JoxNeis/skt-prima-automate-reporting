@@ -43,20 +43,14 @@ class MySqlSettings:
     def _read_password(environment: EnvironmentManager) -> str:
         encrypted_password = environment.get(ENV_DB_PASSWORD_ENCRYPTED)
         if encrypted_password is None:
-            return ""  # The database has no password, so no key is needed either.
+            return ""
 
         cipher = PasswordCipher(environment.get_required(ENV_DB_ENCRYPTION_KEY))
         return cipher.decrypt(encrypted_password)
 
 
 class MySqlManager:
-    """Runs queries on one MySQL connection. Create one for each thread, not a shared one.
-
-    Use it in a with block, so the connection always gets closed:
-
-        with MySqlManager.from_environment() as database:
-            rows = database.fetch_all("SELECT * FROM reports WHERE id = %s", (report_id,))
-    """
+    """Runs queries on one MySQL connection. Create one for each thread, not a shared one."""
 
     def __init__(self, settings: MySqlSettings):
         self._settings = settings
@@ -91,11 +85,7 @@ class MySqlManager:
             self._connection = None
 
     def fetch_all(self, query: str, parameters: tuple = ()) -> list[dict]:
-        """Runs a SELECT and returns each row as a dictionary of column name to value.
-
-        Always pass values through parameters, with %s in the query. Never build
-        the query from outside values, because that allows SQL injection.
-        """
+        """Runs a SELECT and returns each row as a dictionary of column name to value."""
         with self._get_connection().cursor(dictionary=True) as cursor:
             cursor.execute(query, parameters)
             return cursor.fetchall()

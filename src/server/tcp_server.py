@@ -26,7 +26,6 @@ FAILED_REQUEST_RESPONSE = {
 class TcpServer:
     """Listens for clients and receives each one's messages, in the background, until it disconnects."""
 
-    # region PROPERTIES
     @property
     def host(self) -> str:
         return self._host
@@ -49,20 +48,14 @@ class TcpServer:
 
     @property
     def connections(self) -> dict[str, ssl.SSLSocket]:
-        """The clients that finished the TLS handshake, as {"host:port": socket}.
-
-        Don't send through these sockets from another thread. Each client's thread is always
-        reading from its socket, and a TLS socket can't safely be used by two threads at once.
-        """
+        """The clients that finished the TLS handshake, as {"host:port": socket}."""
         return {
             client.address: client.client_socket
             for client in self._clients.get_all()
             if client.is_secured
         }
 
-    # endregion
 
-    # region CONSTRUCTOR
     def __init__(
         self,
         host: str,
@@ -84,9 +77,7 @@ class TcpServer:
         self._clients = ClientRegistry()
         self._stop_requested = threading.Event()
 
-    # endregion
 
-    # region START AND STOP
     def start(self):
         """Opens the listening socket and starts accepting clients in the background."""
         self._listening_socket = socket.create_server((self.host, self.port))
@@ -102,16 +93,13 @@ class TcpServer:
         self._stop_requested.set()
         self._accept_thread.join()
 
-        # Each watcher thread closes its own socket and removes its own client as it ends.
         for client in self._clients.get_all():
             client.watcher_thread.join()
 
         self._listening_socket.close()
         self._log("Server Stopped")
 
-    # endregion
 
-    # region ACCEPTING CLIENTS
     def _accept_clients(self):
         """Runs in the accept thread, adding each new client until the server stops."""
         while accepted := self._retry_until_stopped(self._listening_socket.accept):
@@ -136,9 +124,7 @@ class TcpServer:
         self._clients.add(client)
         client.watcher_thread.start()
 
-    # endregion
 
-    # region WATCHING CLIENTS
     def _watch_client(self, client: ConnectedClient):
         """Runs in one thread per client. The thread ends when this function returns."""
         with client.client_socket:
@@ -167,7 +153,6 @@ class TcpServer:
         message_decoder = MessageDecoder()
         receive_data = lambda: client.client_socket.recv(SERVER_RECEIVE_BUFFER_BYTES)
         try:
-            # Empty data means the client closed the connection; None means the server stopped.
             while data := self._retry_until_stopped(receive_data):
                 for message in message_decoder.decode(data):
                     # !r shows line breaks and control characters as text, so a client
@@ -178,14 +163,12 @@ class TcpServer:
             self._log(f"Invalid message from {client.address}: {error}")
             return
         except OSError:
-            pass  # The connection was lost or closed.
+            pass
 
         if message_decoder.has_incomplete_message:
             self._log(f"Connection from {client.address} ended in the middle of a message")
 
-    # endregion
 
-    # region RESPONDING TO CLIENTS
     def _send_response(self, client: ConnectedClient, message: str):
         """Sends the JSON response. Runs in the client's thread, the only one using its socket."""
         try:
@@ -213,17 +196,11 @@ class TcpServer:
         try:
             self._response_sent_handler(message, response)
         except Exception as error:
-            # The client already has its response, so this shouldn't disconnect it.
             self._log(f"Could not finish after responding to {client.address}: {error!r}")
 
-    # endregion
 
-    # region HELPERS
     def _retry_until_stopped(self, socket_call):
-        """Repeats a socket call each time it times out. Returns None if the server stops.
-
-        Socket calls time out regularly so that waiting threads can notice stop().
-        """
+        """Repeats a socket call each time it times out. Returns None if the server stops."""
         while not self._stop_requested.is_set():
             try:
                 return socket_call()
@@ -238,4 +215,3 @@ class TcpServer:
         if self._verbose:
             print(message)
 
-    # endregion

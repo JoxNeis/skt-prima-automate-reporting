@@ -1,8 +1,4 @@
-"""Marks where each message starts and ends, because TCP is only a stream of bytes.
-
-A single message can arrive in several pieces, and several messages can arrive together.
-So each message is sent as a 4-byte length followed by its text.
-"""
+"""Marks where each message starts and ends, because TCP is only a stream of bytes."""
 
 from collections.abc import Iterator
 
@@ -37,7 +33,7 @@ class MessageDecoder:
 
             message_end = LENGTH_PREFIX_BYTES + payload_size
             if len(self._buffer) < message_end:
-                return  # The rest of this message hasn't arrived yet.
+                return
 
             payload = bytes(self._buffer[LENGTH_PREFIX_BYTES:message_end])
             del self._buffer[:message_end]

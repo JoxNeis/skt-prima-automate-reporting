@@ -8,11 +8,7 @@ from shared.settings import REPORT_REQUEST_MESSAGE
 
 
 def handle_client_message(message: str) -> dict:
-    """Returns the data to send to the client as JSON.
-
-    A report response also has "server_config", from server-config.json: PLANT, LOKASI and
-    BAGIAN, and the server device's MACHINE_NAME and MACHINE_SERIAL_CODE.
-    """
+    """Returns the data to send to the client as JSON."""
     response = {"request": message, "responded_at": datetime.now(timezone.utc)}
     if message != REPORT_REQUEST_MESSAGE:
         return {**response, "status": "error", "message": "Unknown request"}

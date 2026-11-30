@@ -36,7 +36,6 @@ def set_up_tls():
     TLS_CERTIFICATES_FOLDER.mkdir(exist_ok=True)
     result = subprocess.run(_build_openssl_command(openssl_path), capture_output=True, text=True)
     if result.returncode != 0:
-        # Remove anything half-created, so the next run can start clean.
         TLS_CERTIFICATE_FILE.unlink(missing_ok=True)
         TLS_PRIVATE_KEY_FILE.unlink(missing_ok=True)
         raise TlsSetupError(f"openssl failed:\n{result.stderr}")

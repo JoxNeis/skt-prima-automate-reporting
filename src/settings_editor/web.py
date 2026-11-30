@@ -1,9 +1,4 @@
-"""The small web server behind the settings pages in the settings/ folder.
-
-A browser page can't write files itself, so this server shows the page and saves each section
-when its Save button is pressed. It only listens on 127.0.0.1, so other devices can't reach
-it, and it only accepts requests from its own pages.
-"""
+"""The small web server behind the settings pages in the settings/ folder."""
 
 import json
 from functools import partial
@@ -21,8 +16,6 @@ CONFIG_FOLDER = PROJECT_ROOT / "config"
 EDITOR_HOST = "127.0.0.1"
 MAX_REQUEST_BYTES = 256 * 1024
 
-# Each settings page: its file in settings/, and the port its .bat opens it on, so two
-# pages can be open at once.
 PAGES = {
     "server": ("server-settings.html", 8765),
     "client": ("client-settings.html", 8766),
@@ -35,8 +28,8 @@ CONTENT_TYPES = {
 }
 
 
-def browse_for_excel_file(current_path: str) -> str | None:
-    """Opens a Windows file dialog for an .xlsx file. Returns its path, or None if cancelled."""
+def browse_for_path(current_path: str, title: str, folder: bool = False) -> str | None:
+    """Opens a Windows dialog for an .xlsx file, or a folder. Returns its path, or None if cancelled."""
     try:
         import tkinter
         from tkinter import filedialog
@@ -44,20 +37,35 @@ def browse_for_excel_file(current_path: str) -> str | None:
         raise SettingsError("The file dialog isn't available on this computer. Paste the path instead.") from error
 
     current = Path(current_path) if current_path else None
-    initial_folder = current.parent if current is not None and current.parent.is_dir() else Path.home()
+    if current is not None and folder and current.is_dir():
+        initial_folder = current
+    elif current is not None and current.parent.is_dir():
+        initial_folder = current.parent
+    else:
+        initial_folder = Path.home()
     root = tkinter.Tk()
     try:
         root.withdraw()
-        root.attributes("-topmost", True)  # In front of the browser.
-        selected = filedialog.askopenfilename(
-            parent=root,
-            title="Select the master data workbook",
-            initialdir=str(initial_folder),
-            filetypes=[("Excel workbook", "*.xlsx")],
-        )
+        root.attributes("-topmost", True)
+        if folder:
+            selected = filedialog.askdirectory(parent=root, title=title, initialdir=str(initial_folder))
+        else:
+            selected = filedialog.askopenfilename(
+                parent=root,
+                title=title,
+                initialdir=str(initial_folder),
+                filetypes=[("Excel workbook", "*.xlsx")],
+            )
     finally:
         root.destroy()
     return str(Path(selected)) if selected else None
+
+
+def _browse(body: Any) -> dict[str, Any]:
+    body = body if isinstance(body, dict) else {}
+    title = body.get("title") if isinstance(body.get("title"), str) else "Select the workbook"
+    current_path = body.get("current_path") if isinstance(body.get("current_path"), str) else ""
+    return {"ok": True, "path": browse_for_path(current_path, title, folder=body.get("folder") is True)}
 
 
 class SettingsRequestHandler(BaseHTTPRequestHandler):
@@ -82,13 +90,10 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
         return {
             "/api/server-config": lambda body: sections.save_server_settings(self.files, body),
             "/api/brand-config": lambda body: sections.save_brand_settings(self.files, body),
-            "/api/client-config/master-data": lambda body: sections.save_master_data(self.files, body),
+            "/api/client-config/output-files": lambda body: sections.save_output_files(self.files, body),
             "/api/client-config/group-models": lambda body: sections.save_group_models(self.files, body),
             "/api/client-config/servers": lambda body: sections.save_servers(self.files, body),
-            "/api/browse-excel": lambda body: {
-                "ok": True,
-                "path": browse_for_excel_file(body.get("current_path", "") if isinstance(body, dict) else ""),
-            },
+            "/api/browse": _browse,
         }
 
     def do_GET(self):
@@ -185,7 +190,6 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def log_message(self, format: str, *args) -> None:
-        # Only saves are printed, so the terminal shows what was saved.
         if self.command == "POST":
             print(f"{self.command} {self.path} -> {args[1] if len(args) > 1 else ''}")
 
@@ -197,10 +201,7 @@ def create_settings_server(
     project_root: Path = PROJECT_ROOT,
     pages_folder: Path = PAGES_FOLDER,
 ) -> HTTPServer:
-    """Returns the server of one settings page ("server", "client" or "brand"), on 127.0.0.1.
-
-    It answers one request at a time, so the file dialog runs on the server's own thread.
-    """
+    """Returns the server of one settings page ("server", "client" or "brand"), on 127.0.0.1."""
     page_file, default_port = PAGES[page]
     handler = partial(
         SettingsRequestHandler,

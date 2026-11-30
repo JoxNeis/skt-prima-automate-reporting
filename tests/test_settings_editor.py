@@ -99,14 +99,19 @@ class SettingsServerTests(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertTrue(result["warnings"])  # No IP address, so it's skipped.
 
-        result = self._post("/api/client-config/master-data", {"EXCEL_PATH": '"master.xlsx"', "SHEET_NAME": "IPC SKT"})
+        output = {"ARCHIVE_FOLDER": "archive", "MONITORING_PLANT": '"monitoring.xlsx"', "DATABASE_IPC": "database.xlsx"}
+        result = self._post("/api/client-config/output-files", output)
         self.assertTrue(result["ok"])
+        self.assertEqual(len(result["warnings"]), 3)  # Neither workbook nor the folder exists yet.
+        self.assertFalse(self._post("/api/client-config/output-files", {**output, "DATABASE_IPC": "monitoring.xlsx"})["ok"])
+        state = json.loads(self._get("/api/client-config")[0])
+        self.assertFalse(state["output_files_status"]["paths"]["DATABASE_IPC"]["found"])
 
         # Each save keeps the other sections.
         self.assertEqual(
             self._file("client-config.json"),
             {
-                "MASTER_DATA": {"EXCEL_PATH": "master.xlsx", "SHEET_NAME": "IPC SKT"},
+                "OUTPUT_FILES": {"ARCHIVE_FOLDER": "archive", "MONITORING_PLANT": "monitoring.xlsx", "DATABASE_IPC": "database.xlsx"},
                 "GROUP_MODELS": {"G14 - CELL 7": "DSS16"},
                 "SERVER_IP_ADDRESSES": servers,
             },
@@ -133,11 +138,12 @@ class ExampleConfigTests(unittest.TestCase):
         example = lambda name: json.loads((root / "config" / f"{name}.example").read_text(encoding="utf-8"))
 
         from client.brands import parse_brands
-        from client.configuration import parse_group_models, parse_server_ip_addresses
+        from client.configuration import parse_group_models, parse_output_files, parse_server_ip_addresses
         from server.server_config import parse_server_config
 
         brands = parse_brands(example("brand-config.json"))
         client = example("client-config.json")
+        parse_output_files(client["OUTPUT_FILES"], root)
         parse_group_models(client["GROUP_MODELS"], brands)
         parse_server_ip_addresses(client["SERVER_IP_ADDRESSES"])
         parse_server_config(example("server-config.json"))

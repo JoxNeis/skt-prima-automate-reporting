@@ -1,7 +1,8 @@
 {
-    "MASTER_DATA": {
-        "EXCEL_PATH": "C:\\Path\\To\\Master Data.xlsx",
-        "SHEET_NAME": "IPC SKT"
+    "OUTPUT_FILES": {
+        "ARCHIVE_FOLDER": "C:\\Path\\To\\Archive",
+        "MONITORING_PLANT": "C:\\Path\\To\\SKT_PRIMA_MONITORING_PLANT.xlsx",
+        "DATABASE_IPC": "C:\\Path\\To\\SKT_DATABASE_IPC.xlsx"
     },
     "GROUP_MODELS": {
         "G01 - CELL 1": "ABC12",

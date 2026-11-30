@@ -1,5 +1,6 @@
 #
 .vscode/
+template/
 
 # TLS certificate and private key: never commit these
 certs/

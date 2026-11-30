@@ -1,8 +1,11 @@
 # SKT PRIMA Automated Reporting
 
-Automated IPC quality-report transfer from production server devices to a centralized Excel master database.
+Automated IPC quality-report transfer from production server devices to the SKT PRIMA Excel workbooks.
 
-A client device requests new quality-report samples from one or more server devices over TLS. Each server reads unsent samples from MySQL, returns them as JSON, and the client converts, validates, archives, and appends the results to the Excel master data.
+A client device requests new quality-report samples from one or more server devices over TLS. Each server reads unsent samples from MySQL, returns them as JSON, and the client validates and calculates them, archives the result, and appends it to SKT PRIMA MONITORING PLANT and SKT DATABASE IPC.
+
+For what each part of the code does, see [docs/README.md](docs/README.md). To change the reporting
+rules, see [docs/report-settings.md](docs/report-settings.md).
 
 ## Table of contents
 
@@ -19,12 +22,12 @@ A client device requests new quality-report samples from one or more server devi
     - [Client configuration](#client-configuration)
     - [Brand configuration](#brand-configuration)
     - [Server configuration](#server-configuration)
-  - [Excel master-data append](#excel-master-data-append)
-    - [Client modules](#client-modules)
   - [Settings pages](#settings-pages)
-  - [Data mapping](#data-mapping)
+  - [Reporting flow](#reporting-flow)
+    - [Client modules](#client-modules)
+  - [Changing the rules (report\_settings.py)](#changing-the-rules-report_settingspy)
+  - [Calculation](#calculation)
   - [Brands, models and in-spec requirements](#brands-models-and-in-spec-requirements)
-  - [Excel columns and formulas](#excel-columns-and-formulas)
   - [Response IDs and archives](#response-ids-and-archives)
     - [Response IDs](#response-ids)
     - [Archives](#archives)
@@ -49,11 +52,13 @@ Server reads unsent IPC samples
         |
         | TLS + JSON
         v
-Client validates and converts the report
+Client validates the report and calculates it (SKT DATABASE IPC calculation)
         |
-        +--> Appends rows to the Excel master data
+        +--> 1. Creates an archive workbook per Set Sample
         |
-        +--> Creates an archive workbook
+        +--> 2. Appends rows to SKT PRIMA MONITORING PLANT
+        |
+        +--> 3. Appends rows to SKT DATABASE IPC
 ```
 
 The client processes the devices listed in `SERVER_IP_ADDRESSES` one at a time. If one server fails, the remaining servers are still processed. At the end of the run, the client reports which servers failed.
@@ -63,7 +68,8 @@ The client processes the devices listed in `SERVER_IP_ADDRESSES` one at a time. 
 - Windows server and client devices
 - Python available on `PATH`, or a project-level `.venv`
 - MySQL access from the server device
-- An existing Excel master-data workbook on the client device
+- The SKT PRIMA MONITORING PLANT and SKT DATABASE IPC workbooks on the client device (copied from their templates)
+- Microsoft Excel on the client device, which appends the rows. The client must be run by a logged-in user (for example with `run-client.bat`), not as a Windows service
 - Network connectivity between the client and each server
 
 ## Installation
@@ -86,10 +92,10 @@ python -m pip install -r requirements.txt
 The client only requires the following packages:
 
 ```powershell
-python -m pip install python-dotenv==1.2.4 openpyxl==3.1.5 tzdata==2026.3
+python -m pip install python-dotenv==1.2.4 openpyxl==3.1.5 tzdata==2026.3 pywin32==312
 ```
 
-`openpyxl` and `tzdata` are used to append reports to the Excel database.
+`openpyxl` writes the archives, `pywin32` lets Microsoft Excel append the rows to the workbooks, and `tzdata` provides the Asia/Jakarta time zone.
 
 Create `.env` from its template:
 
@@ -112,7 +118,7 @@ Double-click a `.bat` file in the project folder:
 | File | Device | What it does |
 | --- | --- | --- |
 | `run-server.bat` | Server | Runs the server until <kbd>Ctrl</kbd>+<kbd>C</kbd> |
-| `run-client.bat` | Client | Gets each server's report and appends it to the master data |
+| `run-client.bat` | Client | Gets each server's report, archives it and appends it to both workbooks |
 | `server-setting.bat` | Server | Edits `config/server-config.json` in the browser |
 | `client-setting.bat` | Client | Edits `config/client-config.json` in the browser |
 | `brand-setting.bat` | Client | Edits `config/brand-config.json` (brands, models, in-spec) in the browser |
@@ -153,20 +159,29 @@ settings. Relative paths are resolved from the project folder.
 
 | Setting | Purpose |
 | --- | --- |
-| `MASTER_DATA.EXCEL_PATH` | Path to the existing master-data workbook |
-| `MASTER_DATA.SHEET_NAME` | Master-data worksheet, normally `IPC SKT`; may be empty when only one worksheet contains an `ID tanggapan` header in row 1 |
+| `OUTPUT_FILES.ARCHIVE_FOLDER` | Folder for the archive workbooks; created when needed |
+| `OUTPUT_FILES.MONITORING_PLANT` | Path to the existing SKT PRIMA MONITORING PLANT workbook |
+| `OUTPUT_FILES.DATABASE_IPC` | Path to the existing SKT DATABASE IPC workbook |
 | `GROUP_MODELS` | Each group (the report's `Nama Group / Cell`) and the model it makes, such as `"G14 - CELL 7": "DSS12"`. The model must be in `brand-config.json` |
 | `SERVER_IP_ADDRESSES` | Server devices to request: machine name, serial code, and IP address |
 
 ```json
 {
-  "MASTER_DATA": { "EXCEL_PATH": "C:\\Path\\To\\Master Data.xlsx", "SHEET_NAME": "IPC SKT" },
+  "OUTPUT_FILES": {
+    "ARCHIVE_FOLDER": "C:\\Path\\To\\Archive",
+    "MONITORING_PLANT": "C:\\Path\\To\\SKT_PRIMA_MONITORING_PLANT.xlsx",
+    "DATABASE_IPC": "C:\\Path\\To\\SKT_DATABASE_IPC.xlsx"
+  },
   "GROUP_MODELS": { "G14 - CELL 7": "DSS12", "G14 - CELL 8": "DSS16" },
   "SERVER_IP_ADDRESSES": [
     { "MACHINE_NAME": "DEVICE-01", "MACHINE_SERIAL_CODE": "000-0000-001", "IP_ADDRESS": "192.168.50.1" }
   ]
 }
 ```
+
+The worksheets and columns of both workbooks are in `src/client/report_settings.py` (see
+[Changing the rules](#changing-the-rules-report_settingspy)). An older `MASTER_DATA` section is no
+longer used; replace it with `OUTPUT_FILES` in `client-setting.bat`.
 
 Group names match ignoring case and repeated spaces. If a report has a group that isn't in
 `GROUP_MODELS`, nothing is appended and the error lists every missing group.
@@ -179,38 +194,12 @@ See [Brands, models and in-spec requirements](#brands-models-and-in-spec-require
 
 | Setting | Purpose |
 | --- | --- |
-| `PLANT`, `LOKASI`, `BAGIAN` | Server location metadata written to every report row |
+| `PLANT`, `LOKASI`, `BAGIAN` | Server location metadata written to every report row. `LOKASI` is also the UNIT (archive name and Monitoring Plant `GEDUNG`/`UNIT`); the VFI is only calculated when `BAGIAN` is `Rolling & Cutting` |
 | `MACHINE_NAME` | Device name sent with each report and stored in the archive |
 | `MACHINE_SERIAL_CODE` | Device identifier checked against the client's configured server entry |
 
 Each server's `MACHINE_NAME` and `MACHINE_SERIAL_CODE` should match its entry in the client's
 `SERVER_IP_ADDRESSES` list. The server's IP address is only needed on the client.
-
-Close the master-data workbook in Excel before running the client.
-
-## Excel master-data append
-
-`src/run_client.py` appends each server response to the Excel master data immediately after it is received.
-
-To append a previously saved JSON report instead:
-
-```powershell
-python src/run_append_to_database.py [report.json]
-```
-
-When no file is provided, `run_append_to_database.py` uses `REPORT_JSON_PATH` from `.env`.
-
-### Client modules
-
-| File | Responsibility |
-| --- | --- |
-| `src/client/append_to_database.py` | Coordinates the append workflow |
-| `src/client/report_conversion.py` | Converts rows from the `summary_report` view into master-data records |
-| `src/client/brands.py` | Reads `config/brand-config.json`: brands, their models and in-spec requirements |
-| `src/client/inspec.py` | Calculates whether measurements are within brand targets and tolerances |
-| `src/client/master_data_mapping.py` | Maps report and calculated values to master-data columns |
-| `src/client/excel_database.py` | Appends records, copies formulas and formatting, extends the filter, and saves safely |
-| `src/client/archive.py` | Creates the archive workbook |
 
 ## Settings pages
 
@@ -220,7 +209,7 @@ Each settings `.bat` opens a page in the browser, served from the `settings/` fo
 | Page | Port | Sections |
 | --- | --- | --- |
 | `server-setting.bat` | [8765](http://127.0.0.1:8765/) | Plant, Lokasi, Bagian, machine name and serial code |
-| `client-setting.bat` | [8766](http://127.0.0.1:8766/) | Master-data workbook (with **Browse...**), groups and their models, server devices |
+| `client-setting.bat` | [8766](http://127.0.0.1:8766/) | Output files: archive folder and both workbooks (with **Browse...**), groups and their models, server devices |
 | `brand-setting.bat` | [8767](http://127.0.0.1:8767/) | Brands, their models, and each brand's in-spec requirement |
 
 Each section has its own **Save** button and only changes its own part of the file. A save is
@@ -231,19 +220,98 @@ Keep the terminal open while editing. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to clos
 accept connections only from the local computer, and don't work when opened directly from the
 folder, because a browser page can't save files.
 
-## Data mapping
+## Reporting flow
 
-| Master-data column | Source |
+`src/run_client.py` processes each server response as soon as it is received:
+
+1. **Get the JSON response** from the server (`status`, `responded_at`, `server_config` and `report.samples`).
+2. **Calculate and archive.** Every sample is calculated the way `SKT_DATABASE_IPC_CALCULATION.xlsx` does it (see [Calculation](#calculation)). One archive workbook is written per `Set Sample` (see [Archives](#archives)).
+3. **Append** the calculated rows to **SKT PRIMA MONITORING PLANT** (worksheet `DATABASE`) and to **SKT DATABASE IPC** (worksheet `IPC_SKT`).
+4. Save the last `ID tanggapan` to `cache/last-response.json`.
+
+The rows are appended by Microsoft Excel itself (through `pywin32`), in a hidden Excel of its own, so everything else in the workbooks is kept as it is: the DASHBOARD, charts, shapes, pivot tables and formatting. Excel's Table is extended, and its formulas and formats are filled into the new rows. Text is always stored as text, so `Tanggal Pemeriksaan` such as `2026-11-23 12:16:16` isn't turned into a date.
+
+Both workbooks are saved together at the end. If anything fails before that (a workbook is open in Excel, a column is missing, a group has no model...), neither workbook changes, and the archives of that run are deleted again, so the report can simply be processed again.
+
+Samples are **not** checked for duplicates: the same report processed twice is appended twice. Each server remembers which samples it already sent (`cache/last_report_sent.json`), so only process a saved report JSON once.
+
+To process a previously saved JSON report instead:
+
+```powershell
+python src/run_append_to_database.py [report.json]
+```
+
+When no file is provided, `run_append_to_database.py` uses `REPORT_JSON_PATH` from `.env`.
+
+Close both workbooks in Excel before running the client.
+
+### Client modules
+
+| File | Responsibility |
 | --- | --- |
-| `Plant/Reg`, `Lokasi`, `Bagian` | Server's `config/server-config.json` |
-| `Group/Cell` | Report view's `ID Group / Cell` |
-| `Brand` | The model of the sample's group in `GROUP_MODELS`, such as `DSS12`; the `Spec` worksheet looks it up |
-| `Tanggal Pemeriksaan` | Report view's `Start`, stored as text such as `2026-11-06 07:41:59` so the existing `Year` formula can use `=LEFT(F2,4)` |
-| `Cig. Weight - Reg. [1]` to `[6]` | Cigarette weight ranges, such as `2.00-2.04`, looked up by the `CW` formula in `Spec!U:V`; cigarettes 1–3 use `Avg CW [1] / 3`, while 4–6 use `Avg CW [2] / 3` |
-| `NC ...` | Defect counts from the report view |
-| `Dia. BE - Reg. [1]` to `[6]` | Report view's `UB [1-6]` |
-| `Dia. ME - Reg. [1]` to `[6]` | Report view's `UH [1-6]` |
-| `Set Sample` | Report view's `Set Sample`; reports with an empty value are rejected |
+| `src/client/report_settings.py` | **Every rule management may change**: columns of each output, defects, VFI, brand codes, plants, archive name |
+| `src/client/append_to_database.py` | Coordinates the flow: calculate, archive, append, save the last ID |
+| `src/client/report_conversion.py` | Checks the response and the `summary_report` rows, finds each sample's model |
+| `src/client/calculation.py` | The SKT DATABASE IPC calculation |
+| `src/client/archive.py` | Creates the archive workbooks |
+| `src/client/excel_database.py` | Appends rows through Microsoft Excel: extends the Excel Table, copies formulas and formatting, saves, and closes Excel |
+| `src/client/brands.py`, `src/client/inspec.py` | Read `config/brand-config.json`: brands, models and in-spec requirements |
+
+## Changing the rules (report_settings.py)
+
+All the reporting rules are dictionaries in [`src/client/report_settings.py`](src/client/report_settings.py). When management changes a rule, edit only that file:
+
+| Section | What it holds |
+| --- | --- |
+| `VIEW COLUMNS` | The `summary_report` column names, and `UNIT_SERVER_CONFIG_KEY` (the UNIT is the server's `LOKASI`) |
+| `DEFECTS` | Each defect: its view column, severity and category (`H` or `L`) |
+| `VFI` | `VFI_BAGIAN` (`Rolling & Cutting`), sample size (6), factor (5), category multipliers (`L` = 1/10), cap (30 for severity 1) |
+| `CIGARETTE WEIGHT` | Avg CW divisor (3), weight range width (0.05), the in-spec divisor (6), the `SPEC ...` text format |
+| `BRAND_CODES` | The `Brand Code` of each model |
+| `PLANT_FACTORIES` | The `Factory` and `Product` of each plant |
+| `ARCHIVE` | Archive subfolders, file name, worksheet, table name and style |
+| `OUTPUT COLUMNS` | `ARCHIVE_COLUMNS`, `MONITORING_PLANT_COLUMNS`, `DATABASE_IPC_COLUMNS` and the two worksheet names |
+
+Each output is a dictionary `{"Excel header": "field"}`, for example:
+
+```python
+MONITORING_PLANT_COLUMNS = {
+    "NO": ROW_NUMBER_FIELD,
+    "TANGGAL": "inspection_date",
+    "IF": vfi("IF"),            # The VFI of Incompletely Field
+    "SPEC_BOTTOM_CW": "lsl_cw",
+    ...
+}
+```
+
+- Headers are matched by name, ignoring case and repeated spaces, so the column order in the workbook doesn't matter.
+- A workbook column that isn't in the dictionary is left empty, or gets its formula copied down if the rows above have one.
+- If a header in the dictionary isn't in the workbook, nothing is written and the error names it.
+- The available fields are listed in `FIELDS` in the same file: calculated values such as `avg_cw`, `in_spec_be` and `total_vfi_cig`, `nc("IF")` (a defect count) and `vfi("IF")` (its VFI), and any view column as `"view:<column>"`.
+
+Run the tests after a change; they check that every dictionary uses existing fields and existing view columns.
+
+Targets and tolerances stay in `config/brand-config.json` (`brand-setting.bat`), and which model each group makes in `GROUP_MODELS` (`client-setting.bat`).
+
+## Calculation
+
+`src/client/calculation.py` follows the formulas of `SKT_DATABASE_IPC_CALCULATION.xlsx` (worksheets `IPC SKT` and `Spec`). It was checked against the cached Excel results of 1,151 `Rolling & Cutting` rows of that workbook, with no differences.
+
+| Value | Calculation |
+| --- | --- |
+| CW per cigarette | Cigarettes 1–3 weigh `Avg CW [1] / 3`, cigarettes 4–6 `Avg CW [2] / 3`. Rounded to 0.01 g, the weight falls in a 0.05 g range such as `2.00-2.04`; the cigarette's CW is the middle of the range, `2.02` |
+| `Avg. CW`, `Avg. Dia. BE`, `Avg. Dia. ME` | Average of the 6 CWs, `UB [1-6]` and `UH [1-6]`; empty when their sum is 0 |
+| `VFI NC ...` | `severity × multiplier × (count / 6 × 100) × 5`, at most 30 when the severity is 1. The multiplier is 1/10 for `L` defects (Loose / Void) |
+| `Total VFI Cig.` | The sum of the 22 VFIs |
+| `%In Spec ...` | The number of the 6 values within `target ± tolerance`, `/ 6 × 100` (a missing value counts as not in spec) |
+| `% O ... Low`, `% O ... High` | The same, for the values below and above the limits |
+| `Target ...`, `SPEC_BOTTOM_...`, `SPEC_UPPER_...` | From the brand's `INSPEC_REQUIREMENTS` |
+| `Date`, `Year`, `Week`, `Month`, `Month Name` | From the view's `Start`; `Week` is the ISO week |
+| `Brand Code`, `Factory`, `Product`, `Loc.-Brand` | `BRAND_CODES`, `PLANT_FACTORIES`, and `LOKASI-model` |
+
+As in the workbook, the VFI, `Total VFI Cig.`, `%In Spec`, `% O` and targets are only calculated when the server's `BAGIAN` is `Rolling & Cutting`; otherwise they stay empty and the client warns.
+
+The PRIMA device only measures cigarette defects, so the FW, BL, ST and FM VFI columns of SKT DATABASE IPC stay empty, as do `Halaman terakhir`, `Bahasa utama`, `Seed`, `Batch No` and the `MC - ...` columns.
 
 ## Brands, models and in-spec requirements
 
@@ -257,8 +325,8 @@ requirement shared by all its models:
       "MODELS": ["DSS12", "DSS16"],
       "INSPEC_REQUIREMENTS": {
         "TARGET_CW": 2.02, "TOLERANCE_CW": 0.14,
-        "TARGET_ME": 8.0, "TOLERANCE_ME": 0.25,
-        "TARGET_BE": 10.0, "TOLERANCE_BE": 0.25
+        "TARGET_ME": 8.0, "TOLERANCE_ME": 0.2,
+        "TARGET_BE": 10.0, "TOLERANCE_BE": 0.2
       }
     }
   }
@@ -268,8 +336,8 @@ requirement shared by all its models:
 For each sample:
 
 1. Its group (`Nama Group / Cell`) gives its model through `GROUP_MODELS` in `client-config.json`.
-2. The model is written to the master data's `Brand` column.
-3. The model's brand gives the in-spec requirement, used for the archive's `In Spec` values.
+2. The model is written to the `BRAND` / `Brand` columns.
+3. The model's brand gives the targets and tolerances used by the calculation.
 
 A model can only be in one brand. A measurement is in specification when:
 
@@ -277,90 +345,48 @@ A model can only be in one brand. A measurement is in specification when:
 target - tolerance <= value <= target + tolerance
 ```
 
-## Excel columns and formulas
-
-The master data uses the `IPC SKT` worksheet. It is a standard worksheet, not an Excel Table.
-
-- Row 1 contains the headers.
-- Columns `A:EQ` contain raw data.
-- Columns `ER:JA` contain formulas for `CW`, `VFI`, totals, averages, `%In Spec`, date components, targets, and related calculations.
-- Formula columns use the raw-data columns and the `Spec` worksheet.
-
-`src/client/master_data_mapping.py` defines every column written by the application:
-
-- `REPORT_TO_MASTER_COLUMNS` maps report-view columns directly, such as `Loose / Void` to `NC LV` and `UB [1]` to `Dia. BE - Reg. [1]`.
-- `CALCULATED_TO_MASTER_COLUMNS` maps calculated and metadata values, such as weight ranges.
-
-New records are added below the last populated row. For every new row, the application:
-
-1. Copies formatting from the preceding row.
-2. Copies formulas as Excel would when filling down.
-3. Adjusts relative references while preserving `$` absolute references.
-4. Extends the worksheet filter.
-5. Saves the workbook safely.
-
-For example:
-
-```excel
-=IF(N2122="","",VLOOKUP(N2122,Spec!$U$3:$V$250,2,FALSE))
-```
-
-becomes:
-
-```excel
-=IF(N2123="","",VLOOKUP(N2123,Spec!$U$3:$V$250,2,FALSE))
-```
-
-Excel calculates the formulas when the workbook is opened.
-
-All current rows are treated as regular cigarettes and written to the `Reg.` columns. To use another type, change `CIGARETTE_TYPE` in `master_data_mapping.py` to `Slim` or `Cyl`.
-
-If a model or weight range is missing from the `Spec` worksheet, the append continues but warns that the formulas may display `#N/A`. Add the missing entry to `Spec`, or correct the model names in `brand-config.json`.
-
-Unused master-data columns remain empty. The archive retains every report-view column, averages, in-spec fractions, `Total VFI Cig`, and server machine metadata.
-
 ## Response IDs and archives
 
 ### Response IDs
 
-Each row receives an `ID tanggapan` before the master-data workbook is opened. The format is:
+Each row receives an `ID tanggapan` (written to SKT DATABASE IPC) before any workbook is opened. The format is:
 
 ```text
 YYMMDD###
 ```
 
-For example, `261106001` is the first response ID generated on 6 November 2026.
+For example, `261124001` is the first response ID generated on 24 November 2026.
 
 The counter continues from `cache/last-response.json` and resets to `001` on a new date:
 
 ```json
 {
-  "last_response_id": "261106003",
-  "saved_at": "2026-11-06T15:16:12+07:00"
+  "last_response_id": "261124003",
+  "saved_at": "2026-11-24T15:16:12+07:00"
 }
 ```
 
-The file is created after the first successful append. If the existing master data already contains response IDs, create `cache/last-response.json` first and set `last_response_id` to the latest ID. A `last-response.json` left in the project folder by an older version is moved to `cache/` automatically.
-
-If a generated ID already exists in the workbook, nothing is appended and the application asks you to update `cache/last-response.json`.
+The file is created after the first successful run. If SKT DATABASE IPC already contains response IDs, create `cache/last-response.json` first and set `last_response_id` to the latest ID. A `last-response.json` left in the project folder by an older version is moved to `cache/` automatically.
 
 ### Archives
 
-Each run creates one archive workbook for every `Set Sample` in the report:
+Each run creates one archive workbook for every `Set Sample` in the report, in `OUTPUT_FILES.ARCHIVE_FOLDER`:
 
 ```text
-archived-<PLANT>/<ISO year>/<ISO week>/<yy_mm_dd_set-sample_counter>.xlsx
+<ARCHIVE_FOLDER>/<PLANT>/<ISO year>/<ISO week>/SKT_PRIMA_<PLANT>_<UNIT>_YY_MM_DD_SS_NNNN.xlsx
 ```
 
 Example:
 
 ```text
-archived-RK1/2026/45/26_11_06_2_001.xlsx
+Archive/RK1/2026/48/SKT_PRIMA_RK1_GEDUNG-14_26_11_24_01_0001.xlsx
 ```
 
-The archive date is the submission date. The counter starts at `001` for each date and `Set Sample`, then increases for each archive.
+- `UNIT` is the server's `LOKASI`. Spaces in `PLANT` and `UNIT` become `-`.
+- `YY_MM_DD` is the submission date, `SS` the `Set Sample` (2 digits).
+- `NNNN` is the sequence: one more than the highest existing archive with the same name, starting at `0001`. A number is never reused, even if an archive is deleted.
 
-The application does not compare incoming samples with existing master-data rows because the workbook contains multiple sources and has no reliable unique sample key. Each server tracks sent samples through `cache/last_report_sent.json` (moved there automatically from the project folder of an older version). Do not append the same saved report JSON more than once.
+The archive has the columns of the template `SKT_PRIMA_PLANT_UNIT_YY_MM_DD_SS_NNNN.xlsx` (`ARCHIVE_COLUMNS`), in the `PRIMA_IPC_SKT` worksheet and the `Table_PRIMA_IPC` table.
 
 ## Network configuration
 
@@ -478,6 +504,9 @@ Run all unit tests from the project folder:
 python -m unittest discover -s tests -v
 ```
 
+The end-to-end tests start Microsoft Excel, so they take about half a minute; they're skipped on a
+computer without Excel or `pywin32`.
+
 ## Troubleshooting
 
 | Message or symptom | What to check |
@@ -487,8 +516,13 @@ python -m unittest discover -s tests -v
 | `attempted to an unreachable network` | `CLIENT_BIND_IP` and the server IP are not on the same network. Confirm that `CLIENT_BIND_IP` is the Ethernet address, not Wi-Fi or VPN. |
 | `timed out` | Verify `CLIENT_BIND_IP`, repeat the source-bound `ping` test, and allow inbound TCP port `5000` through Windows Firewall on the server. |
 | `certificate verify failed` | Replace the client's `certs/server.crt` with the current certificate from the server. |
-| Workbook cannot be saved | Close the workbook in Excel and confirm that the client has write permission to the folder. |
-| Formulas display `#N/A` | Add the missing model or weight range to the `Spec` worksheet, or correct the models in `brand-config.json`. |
+| Workbook cannot be saved / `is open in Excel` | Close both workbooks in Excel and confirm that the client has write permission to their folders. |
+| `Microsoft Excel couldn't be started` / `pywin32 isn't installed` | Install Excel on the client device, and run `python -m pip install -r requirements.txt`. Run the client as a logged-in user, not as a service. |
+| `couldn't be opened. If it's damaged...` | Open the workbook in Excel; if Excel offers to repair it, let it, save, and run again. |
+| `has no column '...'` | A header of the column dictionary isn't in row 1 of the worksheet. Add the column, or change the dictionary in `src/client/report_settings.py`. |
+| `has no worksheet '...'` | Rename the worksheet, or change `MONITORING_PLANT_SHEET` / `DATABASE_IPC_SHEET` in `report_settings.py`. |
+| `Brand Code` / `Factory` empty, with a warning | Add the model to `BRAND_CODES` or the plant to `PLANT_FACTORIES` in `report_settings.py`. |
+| VFI and %In Spec empty | The server's `BAGIAN` isn't `Rolling & Cutting` (`VFI_BAGIAN`). |
 | `These groups aren't in GROUP_MODELS` | Add each listed group with its model in `client-setting.bat`. |
 | `... isn't a model in config/brand-config.json` | Add the model to its brand in `brand-setting.bat`, or pick another model for the group. |
 | Empty `Set Sample` error | Correct the source data because reports without `Set Sample` are rejected. |
@@ -497,5 +531,5 @@ python -m unittest discover -s tests -v
 
 - TLS protects report data while it is transferred between devices.
 - Copy `server.crt` to clients, but keep `server.key` only on the server.
-- Do not commit `.env`, database credentials, generated private keys, production configuration, report JSON files, or Excel master-data files. `.gitignore` already excludes `config/*.json` (only the `.example` templates are committed) and `cache/`.
+- Do not commit `.env`, database credentials, generated private keys, production configuration, report JSON files, or the Excel workbooks and their templates. `.gitignore` already excludes `config/*.json` (only the `.example` templates are committed), `cache/` and `template/`.
 - Restrict Windows Firewall inbound TCP port `5000` to the required network profile or client addresses where possible.

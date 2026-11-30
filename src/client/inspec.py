@@ -1,23 +1,9 @@
-"""In-spec ("inspec") calculation, using the targets and tolerances of the sample's brand.
-
-The requirements are in config/brand-config.json, one per brand (see client/brands.py):
-
-    "INSPEC_REQUIREMENTS": {
-        "TARGET_CW": 2.02, "TOLERANCE_CW": 0.14,
-        "TARGET_ME": 8.0,  "TOLERANCE_ME": 0.25,
-        "TARGET_BE": 10.0, "TOLERANCE_BE": 0.25
-    }
-
-A value is in spec when target - tolerance <= value <= target + tolerance.
-"""
+"""The in-spec ("inspec") requirement of each brand: the targets and tolerances of CW, ME and BE."""
 
 import math
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
-from client.values import to_nullable_float
-
-# Keys of each brand's entry in INSPEC_REQUIREMENTS.
 TARGET_CW = "TARGET_CW"
 TOLERANCE_CW = "TOLERANCE_CW"
 TARGET_ME = "TARGET_ME"
@@ -61,7 +47,6 @@ class InspecRequirement:
     be: SpecLimit
 
 
-# region REQUIREMENTS
 def parse_requirement(brand: str, entry: Any) -> InspecRequirement:
     """Returns the brand's requirement. Raises InspecRequirementError if it's invalid."""
     if not isinstance(entry, dict):
@@ -92,39 +77,3 @@ def parse_requirement(brand: str, entry: Any) -> InspecRequirement:
     )
 
 
-# endregion
-
-
-# region CALCULATION
-def check_in_spec(value: Any, limit: SpecLimit) -> bool | None:
-    """Returns whether low <= value <= high, or None if the value is missing."""
-    number = to_nullable_float(value)
-    if number is None:
-        return None
-    return limit.low <= number <= limit.high
-
-
-def calculate_in_spec_percentage(values: Iterable[Any], limit: SpecLimit) -> float | None:
-    """Returns the fraction (0 to 1) of non-missing values in spec, or None if all are missing."""
-    valid_values = [number for number in map(to_nullable_float, values) if number is not None]
-    if not valid_values:
-        return None
-    in_spec_count = sum(check_in_spec(number, limit) is True for number in valid_values)
-    return in_spec_count / len(valid_values)
-
-
-def calculate_inspec(
-    cw_values: Iterable[Any],
-    me_values: Iterable[Any],
-    be_values: Iterable[Any],
-    requirement: InspecRequirement,
-) -> dict[str, float | None]:
-    """Returns the in-spec fractions of one sample: in_spec_cw, in_spec_me and in_spec_be."""
-    return {
-        "in_spec_cw": calculate_in_spec_percentage(cw_values, requirement.cw),
-        "in_spec_me": calculate_in_spec_percentage(me_values, requirement.me),
-        "in_spec_be": calculate_in_spec_percentage(be_values, requirement.be),
-    }
-
-
-# endregion

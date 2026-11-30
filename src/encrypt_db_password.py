@@ -1,9 +1,4 @@
-"""Encrypts the database password and saves it to .env. Run this on the server device.
-
-If .env has no DB_ENCRYPTION_KEY yet, this creates one.
-
-Usage: python src/encrypt_db_password.py
-"""
+"""Encrypts the database password and saves it to .env. Run this on the server device."""
 
 import getpass
 import sys

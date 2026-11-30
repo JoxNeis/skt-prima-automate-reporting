@@ -11,28 +11,41 @@
 <body>
 <div class="form">
 
-  <fieldset id="master-section">
-    <legend id="master-legend">Master data</legend>
+  <fieldset id="output-section">
+    <legend id="output-legend">Output files</legend>
     <div class="layout">
-      <label for="excel-path">Workbook:</label>
+      <label for="archive-folder">Archive folder:</label>
       <div class="line">
-        <input class="grow" type="text" id="excel-path" spellcheck="false" autocomplete="off">
-        <button type="button" id="browse-button">Browse...</button>
+        <input class="grow" type="text" id="archive-folder" spellcheck="false" autocomplete="off">
+        <button type="button" id="browse-archive">Browse...</button>
       </div>
+      <span></span>
+      <span id="archive-folder-status" class="path-label"></span>
+
+      <label for="monitoring-plant">Monitoring Plant:</label>
+      <div class="line">
+        <input class="grow" type="text" id="monitoring-plant" spellcheck="false" autocomplete="off">
+        <button type="button" id="browse-monitoring">Browse...</button>
+      </div>
+      <span></span>
+      <span id="monitoring-plant-status" class="path-label"></span>
+
+      <label for="database-ipc">Database IPC:</label>
+      <div class="line">
+        <input class="grow" type="text" id="database-ipc" spellcheck="false" autocomplete="off">
+        <button type="button" id="browse-database">Browse...</button>
+      </div>
+      <span></span>
+      <span id="database-ipc-status" class="path-label"></span>
 
       <span></span>
-      <span id="file-status" class="path-label"></span>
-
-      <label for="sheet-name">Worksheet:</label>
-      <div><input class="short" type="text" id="sheet-name" spellcheck="false" autocomplete="off"></div>
-
-      <span></span>
-      <span class="note">The worksheet holding the master data, such as IPC SKT. It may be empty if only
-        one worksheet has an "ID tanggapan" header in row 1.
-        Archives are saved in an archived-&lt;PLANT&gt; folder next to the workbook.</span>
+      <span class="note">Each report is archived in the archive folder, as
+        SKT_PRIMA_&lt;PLANT&gt;_&lt;UNIT&gt;_YY_MM_DD_SS_NNNN.xlsx (one per Set Sample), then appended to the
+        SKT PRIMA MONITORING PLANT and SKT DATABASE IPC workbooks. Their worksheets and columns are
+        in src/client/report_settings.py.</span>
     </div>
     <div class="buttons">
-      <button type="button" class="default" id="save-master">Save</button>
+      <button type="button" class="default" id="save-output">Save</button>
     </div>
   </fieldset>
 
@@ -52,7 +65,7 @@
     </div>
     <div class="range-line" id="group-line"></div>
     <div class="note">Each sample's model comes from its group, and the model's brand gives the inspec
-      requirement. The model is written to the master data's Brand column. The models come from the
+      requirement. The model is written to the Brand columns. The models come from the
       brand settings (brand-setting.bat). A report with a group that isn't listed is rejected.</div>
     <div class="buttons">
       <div class="left">
@@ -115,44 +128,56 @@
 <script>
 "use strict";
 
-const masterInputs = { EXCEL_PATH: element("excel-path"), SHEET_NAME: element("sheet-name") };
+// OUTPUT_FILES key: its input, status label, Browse button, and what it is.
+const outputFields = {
+  ARCHIVE_FOLDER: { input: "archive-folder", status: "archive-folder-status", browse: "browse-archive", folder: true, title: "Select the archive folder" },
+  MONITORING_PLANT: { input: "monitoring-plant", status: "monitoring-plant-status", browse: "browse-monitoring", folder: false, title: "Select the SKT PRIMA MONITORING PLANT workbook" },
+  DATABASE_IPC: { input: "database-ipc", status: "database-ipc-status", browse: "browse-database", folder: false, title: "Select the SKT DATABASE IPC workbook" },
+};
 let models = [];  // [{ brand, model }] from brand-config.json.
 
-// region MASTER DATA
-function showFileStatus(status) {
-  const label = element("file-status");
-  label.className = "path-label";
-  if (status.problem) {
-    label.textContent = status.problem;
-    label.classList.add("error-label");
-  } else if (status.found) {
-    label.textContent = "File found.";
-    label.classList.add("note");
-  } else if (status.resolved_path) {
-    label.textContent = `File not found: ${status.resolved_path}`;
-    label.classList.add("error-label");
-  } else {
+// region OUTPUT FILES
+function showOutputStatus(status) {
+  for (const [key, item] of Object.entries(outputFields)) {
+    const label = element(item.status);
+    const path = status.paths[key];
+    label.className = "path-label";
     label.textContent = "";
+    if (status.problem) {
+      if (key === "ARCHIVE_FOLDER") {
+        label.textContent = status.problem;
+        label.classList.add("error-label");
+      }
+    } else if (path && path.found) {
+      label.textContent = item.folder ? "Folder found." : "File found.";
+      label.classList.add("note");
+    } else if (path && item.folder) {
+      label.textContent = `Created with the first archive: ${path.resolved_path}`;
+      label.classList.add("note");
+    } else if (path) {
+      label.textContent = `File not found: ${path.resolved_path}`;
+      label.classList.add("error-label");
+    }
   }
 }
 
-async function saveMasterData() {
+async function saveOutputFiles() {
   const body = {};
-  for (const [key, input] of Object.entries(masterInputs)) body[key] = input.value;
-  if (await saveSection("master", "Master data", "/api/client-config/master-data", body)) {
+  for (const [key, item] of Object.entries(outputFields)) body[key] = element(item.input).value;
+  if (await saveSection("output", "Output files", "/api/client-config/output-files", body)) {
     const state = await callApi("/api/client-config");
-    showFileStatus(state.master_data_status);
+    showOutputStatus(state.output_files_status);
   }
 }
 
-async function browseForWorkbook() {
-  setStatus("Select the workbook in the dialog...");
+async function browseFor(item) {
+  setStatus(`${item.title} in the dialog...`);
   try {
-    const result = await callApi("/api/browse-excel", { current_path: masterInputs.EXCEL_PATH.value });
+    const result = await callApi("/api/browse", { current_path: element(item.input).value, title: item.title, folder: item.folder });
     if (result.path) {
-      masterInputs.EXCEL_PATH.value = result.path;
-      setUnsaved("master", true);
-      setStatus("Workbook selected. Click Save to keep it.");
+      element(item.input).value = result.path;
+      setUnsaved("output", true);
+      setStatus("Selected. Click Save to keep it.");
     } else {
       setStatus("Ready");
     }
@@ -233,18 +258,20 @@ async function start() {
   if (!state) return;
   models = state.models;
 
-  for (const [key, input] of Object.entries(masterInputs)) input.value = state.master_data[key] || "";
-  showFileStatus(state.master_data_status);
+  for (const [key, item] of Object.entries(outputFields)) element(item.input).value = state.output_files[key] || "";
+  showOutputStatus(state.output_files_status);
   groupGrid.clear();
   for (const [group, model] of Object.entries(state.group_models)) groupGrid.addRow({ GROUP: group, MODEL: model });
   serverGrid.clear();
   for (const server of state.servers) serverGrid.addRow(server);
 
-  registerSection("master", "master-section", "master-legend");
+  registerSection("output", "output-section", "output-legend");
   registerSection("groups", "group-section", "group-legend");
   registerSection("servers", "servers-section", "servers-legend");
-  element("save-master").addEventListener("click", saveMasterData);
-  element("browse-button").addEventListener("click", browseForWorkbook);
+  element("save-output").addEventListener("click", saveOutputFiles);
+  for (const item of Object.values(outputFields)) {
+    element(item.browse).addEventListener("click", () => browseFor(item));
+  }
   element("save-groups").addEventListener("click", saveGroups);
   element("save-servers").addEventListener("click", saveServers);
   element("add-group").addEventListener("click", () => {

@@ -11,4 +11,4 @@ class ConnectedClient:
     address: str
     client_socket: ssl.SSLSocket
     watcher_thread: threading.Thread = field(init=False)
-    is_secured: bool = False  # True once the TLS handshake has succeeded.
+    is_secured: bool = False

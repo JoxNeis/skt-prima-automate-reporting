@@ -1,9 +1,4 @@
-"""Starts the TCP server over TLS and keeps it running until Ctrl+C.
-
-On the first run, this also sets up TLS by creating the certificate and private key.
-
-Usage: python src/run_server.py
-"""
+"""Starts the TCP server over TLS and keeps it running until Ctrl+C."""
 
 import ssl
 import sys
@@ -37,10 +32,8 @@ def prepare_tls_context() -> ssl.SSLContext:
 
 
 def main():
-    # Print any character safely, even if the output is redirected to a limited encoding.
     sys.stdout.reconfigure(errors="backslashreplace")
 
-    # Checked now, so a broken server-config.json is found before any client asks for a report.
     try:
         load_server_config()
     except ServerConfigError as error:
@@ -73,7 +66,6 @@ def main():
             "Run ipconfig to see this device's IP addresses."
         )
 
-    # Keep the main thread alive and free while the background threads do the work.
     try:
         while True:
             time.sleep(SERVER_KEEP_ALIVE_INTERVAL_SECONDS)
