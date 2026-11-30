@@ -1,12 +1,7 @@
 """Runs the TCP client: asks each server device in SERVER_IP_ADDRESSES of
-config/client-config.json for its report over TLS, and appends each report to the Excel
-master data (see client/append_to_database.py), one server after the other.
-
-Usage: python src/run_client.py [server] [message]
-
-Without [server], every server in the list is asked. [server] picks one: its IP address,
-MACHINE_NAME or MACHINE_SERIAL_CODE from the list, or any other IP address.
-"""
+config/client-config.json for its report over TLS. Each report is calculated, archived and
+appended to SKT PRIMA MONITORING PLANT and SKT DATABASE IPC (see
+client/append_to_database.py), one server after the other."""
 
 import sys
 import logging
@@ -44,7 +39,6 @@ def get_message() -> str:
 def choose_servers(servers: list[ServerEntry], wanted: str | None) -> list[ServerEntry]:
     """Returns the servers to ask: all of them, or the one the command line names."""
     if not servers:
-        # The old single server IP in .env, until SERVER_IP_ADDRESSES is filled in.
         legacy_host = EnvironmentManager(ENV_FILE).get(LEGACY_ENV_SERVER_HOST)
         if legacy_host and not wanted:
             LOGGER.warning(
@@ -70,14 +64,13 @@ def choose_servers(servers: list[ServerEntry], wanted: str | None) -> list[Serve
             server.machine_serial_code.casefold(),
         ):
             return [server]
-    # An IP that isn't in the list, for a quick test.
     return [ServerEntry(wanted, wanted, wanted)]
 
 
 def check_server_identity(server: ServerEntry, response: dict) -> None:
     """Warns if the server that answered isn't the device in the list."""
     if server.machine_serial_code == server.ip_address:
-        return  # Not from the list, so there's nothing to compare.
+        return
     sent = (response.get("server_config") or {}).get(SERVER_CONFIG_MACHINE_SERIAL_CODE)
     if sent and sent.strip().casefold() != server.machine_serial_code.casefold():
         LOGGER.warning(
@@ -88,7 +81,7 @@ def check_server_identity(server: ServerEntry, response: dict) -> None:
 
 
 def fetch_and_append(server: ServerEntry, message: str, tls_context) -> str | None:
-    """Asks one server for its report and appends it. Returns an error message, or None."""
+    """Asks one server for its report, archives and appends it. Returns an error message, or None."""
     if not server.ip_address:
         return f"no IP_ADDRESS in {CLIENT_CONFIG_LABEL}, so it was skipped."
 
@@ -107,16 +100,14 @@ def fetch_and_append(server: ServerEntry, message: str, tls_context) -> str | No
     except PostAppendError as error:
         return str(error)
     except AppendDatabaseError as error:
-        return f"Nothing was written to the Excel master data: {error}"
+        return f"Nothing was archived or appended: {error}"
 
-    print(f"Report received, and {result.appended_row_count} rows appended")
+    print(f"Report received: {result.appended_row_count} rows archived and appended")
     return None
 
 
 def main():
-    # Print any character safely, even if the output is redirected to a limited encoding.
     sys.stdout.reconfigure(errors="backslashreplace")
-    # Shows the progress messages of the Excel database append.
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     try:
@@ -137,7 +128,6 @@ def main():
         try:
             error = fetch_and_append(server, message, tls_context)
         except ClientBindIpError as bind_error:
-            # This device's own IP is wrong, so no server can be reached.
             sys.exit(str(bind_error))
         if error is not None:
             print(f"{server.label}: {error}")

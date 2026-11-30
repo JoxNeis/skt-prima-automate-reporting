@@ -13,11 +13,7 @@ class ExcelManager:
         self._file_path = Path(file_path)
 
     def read_rows(self, sheet_name: str | None = None) -> list[dict]:
-        """Returns each row as a dictionary of column name to value. Skips blank rows.
-
-        Uses the active sheet if no name is given, and ignores columns with no name.
-        A formula gives the result Excel last saved, or None if Excel never calculated it.
-        """
+        """Returns each row as a dictionary of column name to value. Skips blank rows."""
         workbook = load_workbook(self._file_path, read_only=True, data_only=True)
         try:
             sheet = workbook[sheet_name] if sheet_name else workbook.active
@@ -32,14 +28,10 @@ class ExcelManager:
             workbook.close()
 
     def write_rows(self, rows: list[dict], sheet_name: str = "Sheet1", overwrite: bool = False):
-        """Creates the file with one sheet, using each dictionary's keys as column names.
-
-        Raises FileExistsError if the file exists, unless overwrite is True.
-        """
+        """Creates the file with one sheet, using each dictionary's keys as column names."""
         if self._file_path.exists() and not overwrite:
             raise FileExistsError(f"{self._file_path} already exists")
 
-        # dict.fromkeys collects each column once, in the order it first appears.
         column_names = list(dict.fromkeys(name for row in rows for name in row))
         workbook = Workbook()
         sheet = workbook.active

@@ -20,6 +20,5 @@ class ClientRegistry:
             del self._clients[address]
 
     def get_all(self) -> list[ConnectedClient]:
-        # Returns a copy, so looping over it is safe while clients come and go.
         with self._lock:
             return list(self._clients.values())

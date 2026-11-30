@@ -1,9 +1,4 @@
-"""Everything about the report: which samples it contains, and remembering what was sent.
-
-Each report only contains samples whose End is after the newest End in the last report sent.
-The report includes that newest End as "last_sample_end", and it's saved in
-cache/last_report_sent.json once the report has actually been sent.
-"""
+"""Everything about the report: which samples it contains, and remembering what was sent."""
 
 import threading
 from datetime import datetime, timezone
@@ -15,7 +10,6 @@ from shared.json_serialization import from_json, to_json
 COLUMN_TIMESTAMP_KEYS = "End"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LAST_REPORT_SENT_FILE = PROJECT_ROOT / "cache" / "last_report_sent.json"
-# Where older versions kept it. It's moved to the cache folder, so samples aren't sent again.
 OLD_LAST_REPORT_SENT_FILE = PROJECT_ROOT / "last_report_sent.json"
 SAMPLE_COLUMNS = "*"
 SELECT_ALL_SAMPLES_QUERY = f"SELECT {SAMPLE_COLUMNS} FROM summary_report;"
@@ -31,13 +25,8 @@ class LastReportFileError(Exception):
     """last_report_sent.json can't be used. The message explains what to do."""
 
 
-# region CREATING THE REPORT
 def create_report() -> dict:
-    """Returns a report of the samples that haven't been sent yet.
-
-    "samples_after" is the newest End already sent, and "last_sample_end" the newest End
-    in this report. After it's sent, last_sample_end is saved for the next report.
-    """
+    """Returns a report of the samples that haven't been sent yet."""
     sent_up_to = _get_last_sample_end_sent()
     samples = _fetch_samples_after(sent_up_to)
     return {
@@ -69,10 +58,6 @@ def _fetch_samples_after(sent_up_to: datetime | None) -> list[dict]:
         return database.fetch_all(SELECT_NEW_SAMPLES_QUERY, (sent_up_to,))
 
 
-# endregion
-
-
-# region REMEMBERING WHAT WAS SENT
 def mark_report_sent(report: dict):
     """Saves the report's last_sample_end, once it has been sent. A report with no samples
     changes nothing."""
@@ -132,4 +117,3 @@ def _write_last_report_file(last_report: dict):
     temporary_file.replace(LAST_REPORT_SENT_FILE)
 
 
-# endregion

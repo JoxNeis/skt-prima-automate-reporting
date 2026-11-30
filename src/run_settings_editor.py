@@ -1,14 +1,5 @@
 """Opens a settings page in the browser: server-setting.bat, client-setting.bat and
-brand-setting.bat run this.
-
-Usage: python src/run_settings_editor.py <server|client|brand> [port]
-
-- server: config/server-config.json, on the server device.
-- client: config/client-config.json (master data, groups and server devices), on the client.
-- brand: config/brand-config.json (brands, models and inspec requirements), on the client.
-
-Keep this window open while editing. Press Ctrl+C to close the page's server.
-"""
+brand-setting.bat run this."""
 
 import sys
 import webbrowser

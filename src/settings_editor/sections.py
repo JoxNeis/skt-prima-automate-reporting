@@ -1,12 +1,5 @@
 """What the settings pages read and save. Each save checks its values with the same rules the
-programs use, then replaces only its own part of the file and keeps the rest.
-
-- Server settings (server device): config/server-config.json.
-- Client settings (client device): MASTER_DATA, GROUP_MODELS and SERVER_IP_ADDRESSES of
-  config/client-config.json.
-- Brand settings (client device): config/brand-config.json, the brands, their models and
-  their inspec requirements.
-"""
+programs use, then replaces only its own part of the file and keeps the rest."""
 
 import json
 import os
@@ -24,17 +17,17 @@ from client.brands import (
 from client.configuration import (
     CLIENT_CONFIG_ORDER,
     CONFIG_GROUP_MODELS,
-    CONFIG_MASTER_DATA,
+    CONFIG_OUTPUT_FILES,
     CONFIG_SERVER_IP_ADDRESSES,
-    MASTER_DATA_EXCEL_PATH,
-    MASTER_DATA_KEYS,
-    MASTER_DATA_SHEET_NAME,
+    OUTPUT_ARCHIVE_FOLDER,
+    OUTPUT_FILES_KEYS,
+    OUTPUT_WORKBOOK_LABELS,
     SERVER_ENTRY_KEYS,
     SERVER_IP_ADDRESS,
     SERVER_MACHINE_NAME,
     SERVER_MACHINE_SERIAL_CODE,
     parse_group_models,
-    parse_master_data,
+    parse_output_files,
     parse_server_ip_addresses,
 )
 from client.inspec import REQUIREMENT_KEYS
@@ -65,7 +58,6 @@ class ConfigFiles:
         return self.config_folder / "brand-config.json"
 
 
-# region FILES
 def read_json(path: Path) -> dict[str, Any]:
     """Returns the file's JSON object, or {} if the file doesn't exist or is empty."""
     if not path.exists():
@@ -107,10 +99,6 @@ def _saved(message: str, warnings: list[str] | None = None) -> dict[str, Any]:
     return {"ok": True, "message": message, "warnings": warnings or []}
 
 
-# endregion
-
-
-# region SERVER SETTINGS
 def read_server_settings(files: ConfigFiles) -> dict[str, Any]:
     values = read_json(files.server)
     problem = None
@@ -138,10 +126,6 @@ def save_server_settings(files: ConfigFiles, body: Any) -> dict[str, Any]:
     return _saved("Server settings saved. The server uses them for the next report, without a restart.")
 
 
-# endregion
-
-
-# region BRAND SETTINGS
 def _load_brands(files: ConfigFiles) -> tuple[dict[str, Brand] | None, str | None]:
     """Returns the brands, or None and the reason they can't be used."""
     if not files.brand.exists():
@@ -200,24 +184,18 @@ def save_brand_settings(files: ConfigFiles, body: Any) -> dict[str, Any]:
     return _saved(f"Brands saved: {', '.join(brands)}.", warnings)
 
 
-# endregion
-
-
-# region CLIENT SETTINGS
 def read_client_settings(files: ConfigFiles) -> dict[str, Any]:
     values = read_json(files.client)
     brands, brands_problem = _load_brands(files)
 
-    master_data = values.get(CONFIG_MASTER_DATA)
-    master_data = master_data if isinstance(master_data, dict) else {}
-    master_data_problem, resolved_path, found = None, None, False
-    if values:
+    output_files = values.get(CONFIG_OUTPUT_FILES)
+    output_files = output_files if isinstance(output_files, dict) else {}
+    output_problem, output_paths = None, {}
+    if output_files:
         try:
-            excel = parse_master_data(values.get(CONFIG_MASTER_DATA), files.project_root)
-            resolved_path = str(excel.workbook_path)
-            found = excel.workbook_path.is_file()
+            output_paths = _describe_output_files(parse_output_files(output_files, files.project_root))
         except ValueError as error:
-            master_data_problem = str(error)
+            output_problem = str(error)
 
     group_models = values.get(CONFIG_GROUP_MODELS)
     group_models = group_models if isinstance(group_models, dict) else {}
@@ -239,8 +217,8 @@ def read_client_settings(files: ConfigFiles) -> dict[str, Any]:
         "ok": True,
         "config_file": "config/client-config.json",
         "exists": files.client.exists(),
-        "master_data": {key: _text(master_data.get(key)) for key in MASTER_DATA_KEYS},
-        "master_data_status": {"problem": master_data_problem, "resolved_path": resolved_path, "found": found},
+        "output_files": {key: _text(output_files.get(key)) for key in OUTPUT_FILES_KEYS},
+        "output_files_status": {"problem": output_problem, "paths": output_paths},
         "group_models": group_models,
         "group_models_problem": group_problem,
         "servers": [
@@ -262,25 +240,38 @@ def _save_client_section(files: ConfigFiles, key: str, section: Any) -> None:
     write_json(files.client, ordered)
 
 
-def save_master_data(files: ConfigFiles, body: Any) -> dict[str, Any]:
-    if not isinstance(body, dict):
-        raise SettingsError("The master data must be sent as an object.")
-    section = {
-        MASTER_DATA_EXCEL_PATH: _text(body.get(MASTER_DATA_EXCEL_PATH)).strip('"').strip(),
-        MASTER_DATA_SHEET_NAME: _text(body.get(MASTER_DATA_SHEET_NAME)),
+def _describe_output_files(output) -> dict[str, dict[str, Any]]:
+    """{key: {"resolved_path", "found"}} of each OUTPUT_FILES path, for the page."""
+    paths = {OUTPUT_ARCHIVE_FOLDER: output.archive_folder, **output.workbooks()}
+    return {
+        key: {
+            "resolved_path": str(path),
+            "found": path.is_dir() if key == OUTPUT_ARCHIVE_FOLDER else path.is_file(),
+        }
+        for key, path in paths.items()
     }
+
+
+def save_output_files(files: ConfigFiles, body: Any) -> dict[str, Any]:
+    if not isinstance(body, dict):
+        raise SettingsError("The output files must be sent as an object.")
+    section = {key: _text(body.get(key)).strip('"').strip() for key in OUTPUT_FILES_KEYS}
     try:
-        excel = parse_master_data(section, files.project_root)
+        output = parse_output_files(section, files.project_root)
     except ValueError as error:
         raise SettingsError(f"Not saved: {error}") from error
-    _save_client_section(files, CONFIG_MASTER_DATA, section)
+    _save_client_section(files, CONFIG_OUTPUT_FILES, section)
+
     warnings = []
-    if not excel.workbook_path.is_file():
-        warnings.append(
-            f"Saved, but {excel.workbook_path} wasn't found. Check the path, or that OneDrive "
-            "has synced the file, before the next append."
-        )
-    return _saved("Master data saved.", warnings)
+    for key, path in output.workbooks().items():
+        if not path.is_file():
+            warnings.append(
+                f"Saved, but the {OUTPUT_WORKBOOK_LABELS[key]} workbook {path} wasn't found. Copy its "
+                "template there, or check that OneDrive has synced it, before the next report."
+            )
+    if not output.archive_folder.is_dir():
+        warnings.append(f"The archive folder {output.archive_folder} doesn't exist yet. It's created with the first archive.")
+    return _saved("Output files saved.", warnings)
 
 
 def save_group_models(files: ConfigFiles, body: Any) -> dict[str, Any]:
@@ -314,4 +305,3 @@ def save_servers(files: ConfigFiles, body: Any) -> dict[str, Any]:
     return _saved(f"Server devices saved: {len(servers)}.", warnings)
 
 
-# endregion

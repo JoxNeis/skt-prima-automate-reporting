@@ -24,7 +24,6 @@ def get_local_timezone() -> ZoneInfo:
         ) from error
 
 
-# region NUMBERS
 def is_missing(value: Any) -> bool:
     """Returns True for None, a recognized empty text, or a number that isn't finite."""
     if value is None:
@@ -72,11 +71,7 @@ def safe_mean(values: Iterable[Any]) -> float | None:
 
 
 def to_number_or_text(value: Any) -> int | float | str | None:
-    """Returns a number for numeric values such as 3 or "3.00", trimmed text otherwise.
-
-    MySQL DECIMAL values arrive as text, so they're turned back into numbers for Excel.
-    Missing values become None.
-    """
+    """Returns a number for numeric values such as 3 or "3.00", trimmed text otherwise."""
     if is_missing(value):
         return None
     number = to_nullable_float(value)
@@ -85,10 +80,6 @@ def to_number_or_text(value: Any) -> int | float | str | None:
     return int(number) if number.is_integer() else number
 
 
-# endregion
-
-
-# region NAMES AND IDS
 def normalize_source_key(name: str) -> str:
     """Returns the canonical key of a source field: "Avg CW [1]" and "avg_cw_1" both become
     "avg_cw_1", and "Loose / Void" becomes "loose_void"."""
@@ -101,11 +92,7 @@ def normalize_header_name(name: Any) -> str:
 
 
 def normalize_identifier(value: Any, context: str = "value") -> int | str:
-    """Returns a whole number for digit-only IDs such as "317057", otherwise trimmed text.
-
-    Existing master data rows store worker IDs and groups as numbers. IDs with a leading
-    zero stay text, so the zero isn't lost.
-    """
+    """Returns a whole number for digit-only IDs such as "317057", otherwise trimmed text."""
     if isinstance(value, bool) or is_missing(value):
         raise InvalidInputError(f"{context}: the ID is missing.")
     if isinstance(value, int):
@@ -116,10 +103,6 @@ def normalize_identifier(value: Any, context: str = "value") -> int | str:
     return int(text) if re.fullmatch(r"[1-9]\d*", text) else text
 
 
-# endregion
-
-
-# region EXCEL
 def ensure_excel_safe_text(text: str, context: str) -> None:
     """Raises InvalidInputError if the text has control characters Excel can't store."""
     if ILLEGAL_CHARACTERS_RE.search(text):
@@ -133,4 +116,3 @@ def write_cell_value(cell: Cell, value: Any) -> None:
         cell.data_type = "s"
 
 
-# endregion

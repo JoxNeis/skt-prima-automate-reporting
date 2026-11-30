@@ -1,25 +1,4 @@
-"""Reads config/brand-config.json: the brands, their models, and each brand's inspec requirement.
-
-    {
-        "BRANDS": {
-            "DSS": {
-                "MODELS": ["DSS12", "DSS16"],
-                "INSPEC_REQUIREMENTS": {
-                    "TARGET_CW": 2.02, "TOLERANCE_CW": 0.14,
-                    "TARGET_ME": 8.0,  "TOLERANCE_ME": 0.25,
-                    "TARGET_BE": 10.0, "TOLERANCE_BE": 0.25
-                }
-            }
-        }
-    }
-
-A brand has one or more models. The model is what the master data's Brand column holds and
-what its Spec worksheet looks up, such as "DSS12". The inspec requirement belongs to the
-brand, so DSS12 and DSS16 share it. Each model belongs to exactly one brand.
-
-Which model a sample is comes from GROUP_MODELS in client-config.json (see configuration.py).
-Edit this file with brand-setting.bat, or by hand.
-"""
+"""Reads config/brand-config.json: the brands, their models, and each brand's inspec requirement."""
 
 import json
 from dataclasses import dataclass

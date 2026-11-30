@@ -1,11 +1,5 @@
-"""Appends a saved report JSON file to the Excel master data, without contacting the server.
-
-run_client.py already appends each response it receives. Use this to append a response
-file again, for example after fixing a problem in the workbook.
-
-Usage: python src/run_append_to_database.py [report.json]
-Without a path, REPORT_JSON_PATH from .env is used.
-"""
+"""Processes a saved report JSON file without contacting the server: calculates it, archives
+it and appends it to SKT PRIMA MONITORING PLANT and SKT DATABASE IPC."""
 
 import logging
 import sys
@@ -25,7 +19,7 @@ def main():
     except PostAppendError as error:
         sys.exit(str(error))
     except AppendDatabaseError as error:
-        sys.exit(f"Nothing was written to the Excel master data: {error}")
+        sys.exit(f"Nothing was archived or appended: {error}")
 
 
 if __name__ == "__main__":
