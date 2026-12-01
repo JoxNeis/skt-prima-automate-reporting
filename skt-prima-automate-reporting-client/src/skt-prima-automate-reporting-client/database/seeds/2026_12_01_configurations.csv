@@ -1,0 +1,7 @@
+id,name,value
+1,"monitoring_workbook_path","c:\path"
+2,"report_workbook_path","c:\path"
+3,"anomaly_workbook_path","c:\path"
+4,"archive_folder_path","c:\path"
+5,"last_response_id",""
+6,"client_bind_ip",""
