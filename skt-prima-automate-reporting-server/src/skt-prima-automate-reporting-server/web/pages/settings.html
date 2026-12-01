@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings</title>
+  <link rel="stylesheet" href="common.css">
+</head>
+<body>
+  <div class="window">
+    <nav class="tabs" id="tabs" aria-label="Tables"></nav>
+    <main class="form" id="main">
+      <fieldset id="actions-box" hidden>
+        <legend>Actions</legend>
+        <div class="line wrap" id="actions"></div>
+        <pre class="check-output" id="check-output" hidden></pre>
+      </fieldset>
+
+      <fieldset>
+        <legend id="table-title">Loading...</legend>
+        <p class="note" id="table-note"></p>
+        <div class="grid-box"><table class="grid" id="grid"></table></div>
+        <div class="buttons">
+          <div class="left">
+            <button type="button" id="new-button">New</button>
+            <button type="button" id="delete-button" disabled>Delete</button>
+          </div>
+          <button type="button" id="reload-button">Reload</button>
+        </div>
+      </fieldset>
+
+      <fieldset id="editor" hidden>
+        <legend id="editor-title">Edit</legend>
+        <form id="editor-form" class="layout" autocomplete="off"></form>
+        <div class="buttons">
+          <button type="button" id="cancel-button">Cancel</button>
+          <button type="button" id="save-button" class="default">Save</button>
+        </div>
+      </fieldset>
+    </main>
+  </div>
+
+  <input type="file" id="upload-input" accept=".json,application/json" hidden>
+
+  <dialog class="message-box" id="message-box">
+    <div class="title-bar"><span id="message-title">Settings</span><button type="button" id="message-close" aria-label="Close">&#x2715;</button></div>
+    <div class="body"><div id="message-text"></div></div>
+    <div class="footer"><button type="button" class="default" id="message-ok">OK</button></div>
+  </dialog>
+
+  <div class="status-strip"><span id="status">Ready</span><span class="spring"></span><span class="file" id="status-title"></span></div>
+  <script src="settings.js"></script>
+</body>
+</html>

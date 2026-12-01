@@ -1,5 +1,5 @@
 @echo off
-rem Double-click on the client device: edits config\client-config.json in the browser.
+rem Double-click on the client PC: opens the client settings page in the browser.
 setlocal
 cd /d "%~dp0"
 title SKT PRIMA - Client settings
@@ -17,10 +17,9 @@ if not defined PYTHON (
     exit /b 1
 )
 
-echo Opening the client settings in your browser.
-echo Keep this window open while you edit. Press Ctrl+C to close it.
+echo Opening the client settings. Keep this window open while you edit; Ctrl+C closes it.
 echo.
-%PYTHON% src\run_settings_editor.py client
+%PYTHON% skt-prima-automate-reporting-client\src\skt-prima-automate-reporting-client settings
 
 echo.
 if errorlevel 1 (echo It stopped with an error. Read the message above.) else (echo Done.)

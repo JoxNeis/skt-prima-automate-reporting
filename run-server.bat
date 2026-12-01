@@ -1,5 +1,5 @@
 @echo off
-rem Double-click on the server device: answers the clients' report requests until Ctrl+C.
+rem Double-click on the server device: answers the client's report requests until Ctrl+C.
 setlocal
 cd /d "%~dp0"
 title SKT PRIMA - Server
@@ -19,7 +19,7 @@ if not defined PYTHON (
 
 echo Starting the server. Press Ctrl+C to stop it.
 echo.
-%PYTHON% src\run_server.py
+%PYTHON% skt-prima-automate-reporting-server\src\skt-prima-automate-reporting-server run
 
 echo.
 if errorlevel 1 (echo It stopped with an error. Read the message above.) else (echo Done.)

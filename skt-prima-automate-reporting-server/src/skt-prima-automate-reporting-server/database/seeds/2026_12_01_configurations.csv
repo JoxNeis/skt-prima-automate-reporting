@@ -1,0 +1,12 @@
+id,name,value
+1,"device_name",""
+2,"serial_code",""
+3,"plant",""
+4,"building",""
+5,"unit",""
+6,"bagian","Rolling & Cutting"
+7,"ip_address",""
+8,"listen_host","0.0.0.0"
+9,"listen_port","5000"
+10,"report_view","summary_report"
+11,"report_end_column","End"

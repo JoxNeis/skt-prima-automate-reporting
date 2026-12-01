@@ -1,5 +1,5 @@
 @echo off
-rem Double-click on the client device: gets each server's report and appends it to the master data.
+rem Double-click on the client PC: fetches every device's report, archives and appends it.
 setlocal
 cd /d "%~dp0"
 title SKT PRIMA - Client
@@ -17,7 +17,9 @@ if not defined PYTHON (
     exit /b 1
 )
 
-%PYTHON% src\run_client.py %*
+echo Fetching the reports of every device.
+echo.
+%PYTHON% skt-prima-automate-reporting-client\src\skt-prima-automate-reporting-client run
 
 echo.
 if errorlevel 1 (echo It stopped with an error. Read the message above.) else (echo Done.)

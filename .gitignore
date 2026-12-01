@@ -237,3 +237,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# SKT PRIMA v3: each device's own SQLite database. The server's MySQL connection is in its
+# .env (ignored above); secrets/ held the old v3 password key.
+*.sqlite3
+*.sqlite3-journal
+secrets/

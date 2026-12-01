@@ -1,0 +1,5 @@
+id,brand_id,name,code,cigarette_amount
+1,1,"DSS12","DSS12",12
+2,1,"DSS16","DSS16",16
+3,2,"SAI12","SAI12",12
+4,2,"SAI16","SAI16",16

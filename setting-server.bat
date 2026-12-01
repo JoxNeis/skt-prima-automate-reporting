@@ -1,5 +1,5 @@
 @echo off
-rem Double-click on the server device: edits config\server-config.json in the browser.
+rem Double-click on the server device: opens the server settings page in the browser.
 setlocal
 cd /d "%~dp0"
 title SKT PRIMA - Server settings
@@ -17,10 +17,9 @@ if not defined PYTHON (
     exit /b 1
 )
 
-echo Opening the server settings in your browser.
-echo Keep this window open while you edit. Press Ctrl+C to close it.
+echo Opening the server settings. Keep this window open while you edit; Ctrl+C closes it.
 echo.
-%PYTHON% src\run_settings_editor.py server
+%PYTHON% skt-prima-automate-reporting-server\src\skt-prima-automate-reporting-server settings
 
 echo.
 if errorlevel 1 (echo It stopped with an error. Read the message above.) else (echo Done.)
