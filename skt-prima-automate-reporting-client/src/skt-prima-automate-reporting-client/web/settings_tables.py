@@ -256,7 +256,9 @@ def check_settings(_body: dict) -> dict:
                 report(False, f"{key} is empty")
                 continue
             path = Path(value).expanduser()
-            if kind == "file" and path.is_file():
+            if key == CONFIG_ANOMALY_WORKBOOK and path.suffix.lower() != ".xlsx":
+                report(False, f"{key}: {path} must be an .xlsx file path")
+            elif kind == "file" and path.is_file():
                 report(True, f"{key}: {path}")
             elif kind == "file" and not must_exist and path.parent.is_dir():
                 report(True, f"{key}: {path} (will be created on the first anomaly)")

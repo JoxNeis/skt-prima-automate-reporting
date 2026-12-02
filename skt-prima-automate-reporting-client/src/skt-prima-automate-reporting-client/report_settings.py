@@ -146,6 +146,7 @@ FIELDS = {
     "product": "The plant's Product, from PLANT_FACTORIES",
     "group_id": "The view's ID Group / Cell",
     "group_name": "The view's Nama Group / Cell",
+    "group_number": "The group's group_number (groups table, settings page)",
     "worker_id": "The view's ID PPSKT",
     "worker_name": "The view's Nama PPSKT",
     "model": "The group's model (subbrand code, else brand code), such as DSS12",
@@ -186,6 +187,7 @@ _DEFECT_FIELD = re.compile(r"(nc|vfi)_[0-9a-z_]+")
 # Whole-number fields: shown as 0, every other number as EXCEL_DECIMAL_FORMAT (config.py).
 INTEGER_FIELDS = {
     "row_number", "set_sample", "year", "week", "month", "brand_code", "response_id", "worker_id", "group_id",
+    "group_number",
 }
 
 
@@ -322,13 +324,13 @@ MONITORING_PLANT_COLUMNS = {
 # SKT DATABASE IPC (report_workbook_path): rows appended to this worksheet.
 DATABASE_IPC_SHEET = "IPC_SKT"
 DATABASE_IPC_COLUMNS = {
-    "ID tanggapan": "response_id",
-    ROW_UUID_HEADER: ROW_UUID_FIELD,
+    # The row UUID (such as RK2_UNIT-6_261130_0001) goes in "ID tanggapan": no separate UUID column.
+    "ID tanggapan": ROW_UUID_FIELD,
     "Tanggal pengiriman": "submitted_at",
     "Tanggal Pemeriksaan": "inspected_at_text",
     "Plant/Reg": "plant",
-    "Lokasi": "lokasi",
-    "Group/Cell": "group_id",
+    "Lokasi": "unit",
+    "Group/Cell": "group_number",
     "No ID Pekerja": "worker_id",
     "Brand": "model",
     "Set Sample": "set_sample",

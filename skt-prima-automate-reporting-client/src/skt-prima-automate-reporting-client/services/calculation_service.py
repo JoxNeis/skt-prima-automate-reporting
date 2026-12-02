@@ -255,6 +255,9 @@ def calculate_record(
         "product": product,
         "group_id": normalize_identifier(get(VIEW_GROUP_ID), f"{name}, {VIEW_GROUP_ID}"),
         "group_name": " ".join(str(get(VIEW_GROUP_NAME)).split()),
+        # groups.group_number; a number such as "14" is written as the number 14.
+        "group_number": int(group.group_number) if group.group_number.strip().isdigit()
+        else (group.group_number.strip() or None),
         "worker_id": normalize_identifier(worker_id, name),
         "worker_name": None if is_missing(get(VIEW_WORKER_NAME)) else str(get(VIEW_WORKER_NAME)).strip(),
         "model": model,
