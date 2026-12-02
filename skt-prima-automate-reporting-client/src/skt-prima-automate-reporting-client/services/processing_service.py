@@ -207,6 +207,7 @@ def _append_to_workbooks(batches: list, paths: dict, progress=NULL_PROGRESS) -> 
             opened.append((sheet, rows, append_records(sheet, rows)))
 
         progress.start(STEP_SAVE_WORKBOOKS)
+        excel.calculate_automatically()
         saved = []
         for number, (sheet, rows, (first_row, last_row)) in enumerate(opened, start=1):
             progress.detail(f"{number}/{len(opened)} {sheet.label}", number - 1, len(opened))
