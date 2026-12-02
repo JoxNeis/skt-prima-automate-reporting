@@ -97,6 +97,11 @@ def load_output_paths(connection: sqlite3.Connection) -> tuple:
             )
         paths[target] = path
     anomaly_path = _configured_path(connection, ANOMALY_OUTPUT.config_key, ANOMALY_OUTPUT.label)
+    if anomaly_path.suffix.lower() != ".xlsx":
+        raise WorkbookNotFoundError(
+            f"The {ANOMALY_OUTPUT.label} workbook {anomaly_path} must be an .xlsx file path "
+            f"(e.g. D:\\Reports\\anomalies.xlsx). Check {ANOMALY_OUTPUT.config_key} on the settings page."
+        )
     if not anomaly_path.is_file() and not anomaly_path.parent.is_dir():
         raise WorkbookNotFoundError(
             f"The folder of the {ANOMALY_OUTPUT.label} workbook {anomaly_path} doesn't exist. "

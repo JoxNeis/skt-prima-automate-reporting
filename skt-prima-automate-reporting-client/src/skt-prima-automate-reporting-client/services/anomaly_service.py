@@ -68,5 +68,11 @@ def ensure_anomaly_workbook(path: Path) -> None:
         return
     if not path.parent.is_dir():
         raise FileNotFoundError(f"The folder of the anomaly workbook {path} doesn't exist.")
-    create_new_workbook(path, ANOMALY_SHEET, ANOMALY_TABLE_NAME, ARCHIVE_TABLE_STYLE, ANOMALY_COLUMNS, [])
+    try:
+        create_new_workbook(path, ANOMALY_SHEET, ANOMALY_TABLE_NAME, ARCHIVE_TABLE_STYLE, ANOMALY_COLUMNS, [])
+    except PermissionError as error:
+        raise PermissionError(
+            f"The anomaly workbook {path} can't be created there (no permission). "
+            "Choose a folder you can write to on the settings page."
+        ) from error
     log.info("ANOMALY_WORKBOOK_CREATED: %s", path)
