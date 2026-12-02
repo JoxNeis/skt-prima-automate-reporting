@@ -18,6 +18,8 @@ log = logging.getLogger(__name__)
 EXCEL_QUIT_SECONDS = 10
 MSO_AUTOMATION_SECURITY_FORCE_DISABLE = 3  # Macros in the workbooks don't run.
 EXCEL_PROG_ID = "Excel.Application"
+XL_CALCULATION_MANUAL = -4135
+XL_CALCULATION_AUTOMATIC = -4105
 
 
 def is_excel_available() -> bool:
@@ -84,11 +86,23 @@ class ExcelApplication:
                 IgnoreReadOnlyRecommended=True, Notify=False, AddToMru=False,
             )
         self._workbooks.append(workbook)
+        if len(self._workbooks) == 1:
+            # Excel's calculation mode can only be set once a workbook is open. Without this, every
+            # write recalculates every open workbook (dashboards, charts) before the next write.
+            with com_errors(f"{label}: Excel's calculation couldn't be paused"):
+                self.application.Calculation = XL_CALCULATION_MANUAL
+                self.application.EnableEvents = False
         if workbook.ReadOnly:
             raise WorkbookLockedError(
                 f"{workbook_path} is open on another computer, or is read-only. Close it and try again."
             )
         return workbook
+
+    def calculate_automatically(self) -> None:
+        """Turn automatic calculation back on (one recalculation), before saving, so the workbooks
+        are saved calculated and with their usual calculation mode."""
+        with com_errors("Excel's calculation couldn't be turned back on"):
+            self.application.Calculation = XL_CALCULATION_AUTOMATIC
 
     def __exit__(self, exc_type=None, exc=None, exc_traceback=None) -> None:
         import pythoncom

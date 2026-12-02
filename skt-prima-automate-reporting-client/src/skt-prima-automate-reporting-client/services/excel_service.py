@@ -35,6 +35,10 @@ log = logging.getLogger(__name__)
 HEADER_ROW = 1
 FORMULA_SEARCH_ROWS = 50
 XL_TO_LEFT = -4159
+XL_FORMULAS = -4123
+XL_PART = 2
+XL_BY_ROWS = 1
+XL_PREVIOUS = 2
 MAX_COLUMN_WIDTH = 40
 
 
@@ -223,8 +227,13 @@ def _find_table(worksheet: Any) -> Any:
 
 def _read_contents(worksheet: Any, table: Any, last_column: int) -> list:
     """The cells below the headers, as FormulaR1C1: formulas start with "=", empty cells are ""."""
-    used = worksheet.UsedRange
-    bottom = used.Row + used.Rows.Count - 1
+    # Not UsedRange: formatting a whole column stretches it to row 1,048,576, and reading
+    # that block over COM takes minutes. Find("*") stops at the last cell with content.
+    last_cell = worksheet.Cells.Find(
+        What="*", After=worksheet.Cells(1, 1), LookIn=XL_FORMULAS, LookAt=XL_PART,
+        SearchOrder=XL_BY_ROWS, SearchDirection=XL_PREVIOUS,
+    )
+    bottom = last_cell.Row if last_cell is not None else HEADER_ROW
     if table is not None:
         bottom = max(bottom, table.Range.Row + table.Range.Rows.Count - 1)
     if bottom <= HEADER_ROW:
@@ -387,7 +396,8 @@ def _apply_formats(worksheet: Any, start_row: int, cell_formats: dict) -> None:
 
 
 def _extend_table(target: OutputSheet, end_row: int) -> None:
-    """Add rows to the Excel Table until it reaches end_row. Excel fills its formulas and formats."""
+    """Resize the Excel Table, in one call, so it reaches end_row. The formulas and formats of the
+    new rows are written by append_records."""
     table = target.table
     if table is None:
         if target.worksheet.AutoFilterMode:
@@ -396,10 +406,13 @@ def _extend_table(target: OutputSheet, end_row: int) -> None:
                 target.label, target.worksheet.Name,
             )
         return
-    for _ in range(end_row):
-        if table.Range.Row + table.Range.Rows.Count - 1 >= end_row:
-            return
-        table.ListRows.Add(AlwaysInsert=True)
+    table_range = table.Range
+    if table_range.Row + table_range.Rows.Count - 1 >= end_row:
+        return
+    worksheet = target.worksheet
+    first_column = table_range.Column
+    last_column = first_column + table_range.Columns.Count - 1
+    table.Resize(worksheet.Range(worksheet.Cells(table_range.Row, first_column), worksheet.Cells(end_row, last_column)))
 # endregion
 
 
