@@ -1,1 +1,0 @@
-200..254 | % { $ip="10.249.169.$_"; if (-not (ping -n 1 -w 300 $ip | Select-String "TTL=")) { $ip } }

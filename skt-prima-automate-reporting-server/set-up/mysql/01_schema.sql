@@ -162,38 +162,5 @@ CREATE TABLE `process_result` (
     CHECK (`ProcessT_RokokKe` BETWEEN 1 AND 3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- The report is a view, not a physical table.
-CREATE OR REPLACE VIEW `summary_report` AS
-SELECT
-  leader.`Emp_ID` AS `ID GL`,
-  leader.`Emp_Name` AS `Nama GL`,
-  staff.`Emp_ID` AS `ID PPSKT`,
-  staff.`Emp_Name` AS `Nama PPSKT`,
-  ROUND(MAX(CASE WHEN ph.`scale_no` = 1 THEN ph.`ProcessH_WeightTotal` END), 2) AS `UB [1]`,
-  ROUND(MAX(CASE WHEN ph.`scale_no` = 2 THEN ph.`ProcessH_WeightTotal` END), 2) AS `UB [2]`,
-  ROUND(MAX(CASE WHEN ph.`scale_no` = 3 THEN ph.`ProcessH_WeightTotal` END), 2) AS `UB [3]`,
-  ROUND(MAX(CASE WHEN ph.`scale_no` = 4 THEN ph.`ProcessH_WeightTotal` END), 2) AS `UB [4]`,
-  NULL AS `UB [5]`,
-  NULL AS `UB [6]`,
-  ROUND(MAX(CASE WHEN pr.`ProcessT_RokokKe` = 1 THEN pr.`ProcessT_UHAvg` END), 2) AS `UH [1]`,
-  ROUND(MAX(CASE WHEN pr.`ProcessT_RokokKe` = 2 THEN pr.`ProcessT_UHAvg` END), 2) AS `UH [2]`,
-  ROUND(MAX(CASE WHEN pr.`ProcessT_RokokKe` = 3 THEN pr.`ProcessT_UHAvg` END), 2) AS `UH [3]`,
-  NULL AS `UH [4]`,
-  NULL AS `UH [5]`,
-  NULL AS `UH [6]`,
-  ROUND(AVG(CASE WHEN ph.`ProcessH_Set` = 1 THEN ph.`ProcessH_WeightTotal` END), 2) AS `Avg CW [1]`,
-  ROUND(AVG(CASE WHEN ph.`ProcessH_Set` = 2 THEN ph.`ProcessH_WeightTotal` END), 2) AS `Avg CW [2]`,
-  MIN(ph.`start_at`) AS `Start`,
-  MAX(ph.`end_at`) AS `End`,
-  DATE(ph.`created_at`) AS `Tanggal`
-FROM `process_header` ph
-JOIN `member` leader ON leader.`Member_ID` = ph.`ProcessH_LeaderID`
-JOIN `member` staff ON staff.`Member_ID` = ph.`ProcessH_StaffID`
-LEFT JOIN `process_result` pr ON pr.`ProcessT_ProcessHID` = ph.`ProcessH_ID`
-GROUP BY
-  leader.`Emp_ID`, leader.`Emp_Name`,
-  staff.`Emp_ID`, staff.`Emp_Name`,
-  DATE(ph.`created_at`);
-  
 COMMIT;
 SET FOREIGN_KEY_CHECKS = 1;
