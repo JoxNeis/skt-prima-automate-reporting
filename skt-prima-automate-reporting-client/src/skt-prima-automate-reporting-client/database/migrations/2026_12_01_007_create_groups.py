@@ -1,8 +1,4 @@
-# models/Group.py - each group has its own brand (whose specification applies) and,
-# optionally, the subbrand/model it makes (DSS12: Brand Code = subbrands.id).
-# group_name is matched with the view's "Nama Group / Cell" (case and spaces ignored).
 def up(connection):
-    """Create `groups` + unique group_name."""
     connection.execute("""
         CREATE TABLE groups (
             id             INTEGER PRIMARY KEY AUTOINCREMENT,

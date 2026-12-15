@@ -2,7 +2,6 @@ from datetime import date, datetime
 
 
 def parse_date(value):
-    """ISO string -> date; None for ''/None; returns input unchanged if unparseable."""
     if value is None or value == "":
         return None
     try:
@@ -12,7 +11,6 @@ def parse_date(value):
 
 
 def parse_datetime(value):
-    """ISO string -> datetime; None for ''/None; returns input unchanged if unparseable."""
     if value is None or value == "":
         return None
     try:

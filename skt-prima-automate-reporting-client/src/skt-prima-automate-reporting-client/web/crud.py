@@ -1,8 +1,3 @@
-"""Generic create / read / update / delete of SQLite tables for the settings page.
-
-Each table is described by a TableDef (columns, types, validation); the page builds its grids
-and forms from schema(). Kept identical in the client and server packages.
-"""
 import re
 import sqlite3
 from contextlib import closing
@@ -12,16 +7,16 @@ from typing import Any, Callable, Optional
 
 
 class SettingsError(Exception):
-    """Shown on the page as a message."""
+    pass
 
 
 @dataclass(frozen=True)
 class Column:
     name: str
     label: str
-    type: str = "text"  # text | int | real | date | textarea | select | password
+    type: str = "text"
     required: bool = False
-    options: Optional[Callable[[sqlite3.Connection], list]] = None  # [(value, label)] for select
+    options: Optional[Callable[[sqlite3.Connection], list]] = None
     note: str = ""
     in_grid: bool = True
     readonly: bool = False
@@ -37,11 +32,8 @@ class TableDef:
     can_create: bool = True
     can_edit: bool = True
     can_delete: bool = True
-    # validate(row) -> row: raise ValueError/SettingsError, or return the cleaned row
     validate: Optional[Callable[[dict], dict]] = None
-    # to_display(row) -> row shown on the page (e.g. mask a password)
     to_display: Optional[Callable[[dict], dict]] = None
-    # before_save(row, existing row or None) -> row stored (e.g. encrypt a password)
     before_save: Optional[Callable[[dict, Optional[dict]], dict]] = None
 
 
@@ -50,9 +42,8 @@ class Crud:
     connect: Callable[[], sqlite3.Connection]
     tables: list
     parse_real: Callable[[Any], float] = float
-    actions: list = field(default_factory=list)  # [{"id", "label", "kind": post|download|upload, "endpoint", "note"}]
+    actions: list = field(default_factory=list)
 
-    # region READ
     def schema(self) -> dict:
         with closing(self.connect()) as connection:
             return {
@@ -93,14 +84,12 @@ class Crud:
             rows = connection.execute(f"SELECT {', '.join(names)} FROM {table.name} ORDER BY {table.order_by}")
             result = [dict(row) for row in rows]
         return [table.to_display(row) if table.to_display else row for row in result]
-    # endregion
 
-    # region WRITE
     def save(self, table_name: str, values: Any) -> dict:
         table = self._table(table_name)
         if not isinstance(values, dict):
             raise SettingsError("Expected the row's values.")
-        row_id = values.get("_id")  # the row being edited; None for a new row
+        row_id = values.get("_id")
         if row_id in ("", None):
             row_id = None
             if not table.can_create:
@@ -155,9 +144,7 @@ class Crud:
         if not deleted:
             raise SettingsError("That row no longer exists. Reload the page.")
         return {"ok": True}
-    # endregion
 
-    # region UTILS
     def _table(self, name: Any) -> TableDef:
         for table in self.tables:
             if table.name == name:
@@ -165,13 +152,11 @@ class Crud:
         raise SettingsError(f"Unknown table {name!r}.")
 
     def _coerce(self, column: Column, value: Any) -> Any:
-        """Page value -> stored value. Blank -> None. Raises SettingsError naming the column."""
         if isinstance(value, str):
             value = value.strip() if column.type != "textarea" else value.strip("\r\n ")
         if value in ("", None):
             if column.required:
                 raise SettingsError(f"{column.label} is required.")
-            # Blank text is stored as '' (text columns are NOT NULL DEFAULT ''); other types as NULL.
             return "" if column.type in ("text", "textarea", "password") else None
         try:
             if column.type in ("int", "select") and (column.type == "int" or str(value).lstrip("-").isdigit()):
@@ -188,11 +173,9 @@ class Crud:
                     "date": "a date (YYYY-MM-DD)"}[column.type]
             raise SettingsError(f"{column.label} must be {kind}, not {value!r}.") from error
         return str(value)
-    # endregion
 
 
 def humanize_error(error: Exception) -> str:
-    """"Device.NonValidIpAddress" -> "Invalid ip address"; other messages unchanged."""
     text = str(error)
     match = re.fullmatch(r"\w+\.NonValid(\w+)", text)
     if not match:
@@ -216,7 +199,6 @@ def describe_integrity_error(error: sqlite3.IntegrityError) -> str:
 
 
 def options_query(sql: str) -> Callable[[sqlite3.Connection], list]:
-    """Select options from `sql` returning (value, label) rows."""
     def load(connection: sqlite3.Connection) -> list:
         return [(row[0], row[1]) for row in connection.execute(sql)]
     return load

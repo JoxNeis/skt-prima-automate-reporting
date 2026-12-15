@@ -6,22 +6,18 @@ from utils.validation_utils import is_valid_count, is_valid_datetime, is_valid_i
 
 
 class SentReport:
-
-    # region ERRORS
     NonValidId = "SentReport.NonValidId"
     NonValidToken = "SentReport.NonValidToken"
     NonValidStatus = "SentReport.NonValidStatus"
     NonValidSamplesAfter = "SentReport.NonValidSamplesAfter"
     NonValidLastReportEnd = "SentReport.NonValidLastReportEnd"
     NonValidSampleCount = "SentReport.NonValidSampleCount"
-    # endregion
 
     PENDING = "pending"
     SUCCESS = "success"
     FAILED = "failed"
     STATUSES = (PENDING, SUCCESS, FAILED)
 
-    # region CONSTRUCTOR
     def __init__(
         self,
         token: str,
@@ -33,7 +29,6 @@ class SentReport:
         client_ip: Optional[str] = None,
         id: Optional[int] = None,
     ) -> None:
-        """One report request. token = the client's request UUID (stored as last_report_uuid)."""
         self.id = id
         self.token = token
         self.status = status
@@ -42,9 +37,7 @@ class SentReport:
         self.sample_count = sample_count
         self.reason = reason
         self.client_ip = client_ip
-    # endregion
 
-    # region PROPERTIES
     @property
     def id(self) -> Optional[int]:
         return self._id
@@ -57,7 +50,6 @@ class SentReport:
 
     @property
     def token(self) -> str:
-        """The client's request UUID."""
         return self._token
 
     @token.setter
@@ -78,7 +70,6 @@ class SentReport:
 
     @property
     def samples_after(self) -> Optional[datetime]:
-        """The report holds the samples whose End is after this (None = all)."""
         return self._samples_after
 
     @samples_after.setter
@@ -89,7 +80,6 @@ class SentReport:
 
     @property
     def last_report_end(self) -> Optional[datetime]:
-        """Newest End in the report (None = no samples)."""
         return self._last_report_end
 
     @last_report_end.setter
@@ -107,9 +97,7 @@ class SentReport:
         if not is_valid_count(value):
             raise ValueError(SentReport.NonValidSampleCount)
         self._sample_count = value
-    # endregion
 
-    # region UTILS
     def to_dict(self) -> dict:
         return {
             "id": self.id,
@@ -131,4 +119,3 @@ class SentReport:
             f"samples_after={self.samples_after!r}, last_report_end={self.last_report_end!r}, "
             f"sample_count={self.sample_count!r})"
         )
-    # endregion

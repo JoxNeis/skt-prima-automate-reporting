@@ -1,5 +1,4 @@
 def up(connection):
-    """Create `logs` (device activity) + date/device_id indexes."""
     connection.execute("""
         CREATE TABLE logs (
             id                 INTEGER PRIMARY KEY AUTOINCREMENT,

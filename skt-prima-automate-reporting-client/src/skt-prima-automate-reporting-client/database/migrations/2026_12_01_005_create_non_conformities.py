@@ -1,11 +1,7 @@
-# models/NonConformity.py - the defects counted in the MySQL summary_report view.
-# view_column is the view column holding the count; category_id gives the VFI multiplier.
-# `code` names the report fields (nc_<code>, vfi_<code>).
 from config import CALCULATED_DECIMAL_DIGIT
 
 
 def up(connection):
-    """Create `non_conformities` (severity points with validity range, FK category)."""
     connection.execute(f"""
         CREATE TABLE non_conformities (
             id             INTEGER PRIMARY KEY AUTOINCREMENT,

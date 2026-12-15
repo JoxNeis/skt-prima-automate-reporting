@@ -1,62 +1,59 @@
-"""Errors raised while processing a report. Each message explains what to fix."""
 from pathlib import Path
 
 
 class ReportError(Exception):
-    """The report can't be archived or appended. The message explains what to fix."""
+    pass
 
 
 class ConfigurationError(ReportError):
-    """A setting (configurations, devices, groups, brands, ...) is missing or invalid."""
+    pass
+
+
+class DeviceNotFoundError(ReportError):
+    pass
 
 
 class InvalidInputError(ReportError):
-    """The server's report doesn't have the expected structure."""
+    pass
 
 
 class ExcelDatabaseError(ReportError):
-    """An output workbook or its worksheet can't be used."""
+    pass
 
 
 class WorkbookNotFoundError(ExcelDatabaseError):
-    """An output workbook doesn't exist."""
+    pass
 
 
 class WorksheetNotFoundError(ExcelDatabaseError):
-    """The worksheet in report_settings.py isn't in the workbook."""
+    pass
 
 
 class TableHeaderError(ExcelDatabaseError):
-    """The worksheet has no headers, or a mapped header is in several columns."""
+    pass
 
 
 class MissingExcelColumnError(ExcelDatabaseError):
-    """The worksheet lacks a column of its column dictionary."""
+    pass
 
 
 class WorkbookLockedError(ExcelDatabaseError):
-    """The workbook is open in Excel or locked by another program."""
+    pass
 
 
 class WorkbookSaveError(ExcelDatabaseError):
-    """The workbook couldn't be saved. The original file is unchanged."""
+    pass
 
 
 class ArchiveCollisionError(ReportError):
-    """No free archive file name is left."""
+    pass
 
 
 class ArchiveCreationError(ReportError):
-    """An archive workbook couldn't be created, so nothing was appended."""
+    pass
 
 
 class PostAppendError(ReportError):
-    """Rows are in at least one output workbook, but a later step failed.
-
-    The report counts as delivered (the client replies "success"), so the server doesn't send
-    the same rows again and duplicate them; the message says what to finish by hand.
-    """
-
     def __init__(self, message: str, appended_paths: list, appended_row_count: int):
         super().__init__(message)
         self.appended_paths: list[Path] = appended_paths
@@ -64,8 +61,8 @@ class PostAppendError(ReportError):
 
 
 class PartialAppendError(PostAppendError):
-    """Some output workbooks were saved, another couldn't be."""
+    pass
 
 
 class LastResponseSaveError(PostAppendError):
-    """The workbooks were saved, but last_response_id couldn't be updated."""
+    pass

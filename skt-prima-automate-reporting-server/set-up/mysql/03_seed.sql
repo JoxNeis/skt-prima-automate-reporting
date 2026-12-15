@@ -1,7 +1,3 @@
--- =========================================================
--- Seed data. All data insertion is intentionally placed last.
--- =========================================================
-
 INSERT INTO `form_setting` (`Form_ID`, `Form_Title`, `Form_Display`) VALUES
 (1,'Loose/Void',0),(2,'Wrinkled',0),(3,'Improper Cut 01',0),(4,'Improper Cut 03',0),
 (5,'Improper Cut 04',1),(6,'Improper Cut 05',1),(7,'TPIS',1),(8,'Weak/Open 1',1),

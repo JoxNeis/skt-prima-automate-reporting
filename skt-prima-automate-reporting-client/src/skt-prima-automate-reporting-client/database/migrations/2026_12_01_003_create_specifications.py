@@ -1,9 +1,7 @@
-# models/Specification.py
 from config import CALCULATED_DECIMAL_DIGIT
 
 
 def up(connection):
-    """Create `specifications` (per-brand targets/tolerances/anomaly tolerances with validity range) + brand_id index."""
     connection.execute(f"""
         CREATE TABLE specifications (
             id               INTEGER PRIMARY KEY AUTOINCREMENT,

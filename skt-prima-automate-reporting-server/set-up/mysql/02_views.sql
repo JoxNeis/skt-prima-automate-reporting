@@ -1,4 +1,3 @@
--- Result Per Header
 CREATE OR REPLACE VIEW `result_per_header` AS
 SELECT
     ph.`ProcessH_ID`,
@@ -138,7 +137,6 @@ GROUP BY
     ph.`created_at`,
     ph.`ProcessH_WeightTotal`;
 
--- Measurement Per Header
 CREATE OR REPLACE VIEW `measurement_per_header` AS
 SELECT
     ph.`ProcessH_ID`,
@@ -151,7 +149,6 @@ SELECT
     ph.`created_at`,
     NULLIF(ph.`ProcessH_WeightTotal`, 0) AS `cw`,
 
-    -- UB measurements
     MAX(
         CASE
             WHEN pt.`ProcessT_RokokKe` = 1
@@ -173,7 +170,6 @@ SELECT
         END
     ) AS `ub_3`,
 
-    -- UH measurements
     MAX(
         CASE
             WHEN pt.`ProcessT_RokokKe` = 1
@@ -211,7 +207,6 @@ GROUP BY
     ph.`created_at`,
     ph.`ProcessH_WeightTotal`;
 
--- Summary Report
 CREATE OR REPLACE VIEW `summary_report` AS
 SELECT
     l.`Emp_ID` AS `ID Group / Cell`,
@@ -252,7 +247,6 @@ SELECT
     COALESCE(MAX(rph.`ProcessH_Answer31`), 0) AS `Reserved 9`,
     COALESCE(MAX(rph.`ProcessH_Answer32`), 0) AS `Reserved 10`,
 
-    -- UB scales 1 and 2
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (1, 2)
         THEN rph.`ub_1`
@@ -268,7 +262,6 @@ SELECT
         THEN rph.`ub_3`
     END), 2) AS `UB [3]`,
 
-    -- UB scales 3 and 4
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (3, 4)
         THEN rph.`ub_1`
@@ -284,7 +277,6 @@ SELECT
         THEN rph.`ub_3`
     END), 2) AS `UB [6]`,
 
-    -- UH scales 1 and 2
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (1, 2)
         THEN rph.`uh_1`
@@ -300,7 +292,6 @@ SELECT
         THEN rph.`uh_3`
     END), 2) AS `UH [3]`,
 
-    -- UH scales 3 and 4
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (3, 4)
         THEN rph.`uh_1`
@@ -316,13 +307,11 @@ SELECT
         THEN rph.`uh_3`
     END), 2) AS `UH [6]`,
 
-    -- CW scales 1 and 2
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (1, 2)
         THEN rph.`cw`
     END), 2) AS `Avg CW [1]`,
 
-    -- CW scales 3 and 4
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (3, 4)
         THEN rph.`cw`
@@ -347,7 +336,6 @@ GROUP BY
     s.`Emp_Name`,
     rph.`start_at`;
 
--- Measurement Report
 CREATE OR REPLACE VIEW `measurement_report` AS
 SELECT
     l.`Emp_ID` AS `ID Group / Cell`,
@@ -357,7 +345,6 @@ SELECT
 
     MAX(rph.`ProcessH_Set`) AS `Set Sample`,
 
-    -- UB from scale 1 and 2
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (1, 2)
         THEN rph.`ub_1`
@@ -373,7 +360,6 @@ SELECT
         THEN rph.`ub_3`
     END), 2) AS `UB [3]`,
 
-    -- UB from scale 3 and 4
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (3, 4)
         THEN rph.`ub_1`
@@ -389,7 +375,6 @@ SELECT
         THEN rph.`ub_3`
     END), 2) AS `UB [6]`,
 
-    -- UH from scale 1 and 2
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (1, 2)
         THEN rph.`uh_1`
@@ -405,7 +390,6 @@ SELECT
         THEN rph.`uh_3`
     END), 2) AS `UH [3]`,
 
-    -- UH from scale 3 and 4
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (3, 4)
         THEN rph.`uh_1`
@@ -421,13 +405,11 @@ SELECT
         THEN rph.`uh_3`
     END), 2) AS `UH [6]`,
 
-    -- CW from scale 1 and 2
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (1, 2)
         THEN rph.`cw`
     END), 2) AS `Avg CW [1]`,
 
-    -- CW from scale 3 and 4
     ROUND(AVG(CASE
         WHEN rph.`scale_no` IN (3, 4)
         THEN rph.`cw`

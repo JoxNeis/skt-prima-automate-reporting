@@ -1,5 +1,3 @@
-"""SQL for the reference data a report is calculated with: groups (+ brand, subbrand),
-specifications and non-conformities."""
 import sqlite3
 
 from models.Brand import Brand
@@ -12,7 +10,6 @@ from utils.date_utils import parse_date
 
 
 def list_groups(connection: sqlite3.Connection) -> list:
-    """All groups with their brand and subbrand (brand.specification left None)."""
     rows = connection.execute("""
         SELECT g.*, b.name AS brand_name, b.code AS brand_code,
                s.name AS subbrand_name, s.code AS subbrand_code, s.cigarette_amount,
@@ -54,7 +51,6 @@ def list_groups(connection: sqlite3.Connection) -> list:
 
 
 def list_specifications(connection: sqlite3.Connection) -> dict:
-    """{brand_id: [Specification, ...]}, newest valid_from first."""
     by_brand: dict = {}
     for row in connection.execute("SELECT * FROM specifications ORDER BY valid_from DESC, id DESC"):
         by_brand.setdefault(row["brand_id"], []).append(Specification(
@@ -75,7 +71,6 @@ def list_specifications(connection: sqlite3.Connection) -> dict:
 
 
 def list_non_conformities(connection: sqlite3.Connection) -> list:
-    """All non-conformities with their category, by id."""
     rows = connection.execute("""
         SELECT n.*, c.code AS category_code, c.name AS category_name, c.multiplier
         FROM non_conformities AS n JOIN categories AS c ON c.id = n.category_id

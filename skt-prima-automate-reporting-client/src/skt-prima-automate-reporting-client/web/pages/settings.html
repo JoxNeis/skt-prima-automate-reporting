@@ -10,45 +10,48 @@
   <div class="window">
     <nav class="tabs" id="tabs" aria-label="Tables"></nav>
     <main class="form" id="main">
-      <fieldset id="actions-box" hidden>
-        <legend>Actions</legend>
-        <div class="line wrap" id="actions"></div>
+      <section class="panel" id="actions-box" hidden>
+        <h2>Actions</h2>
+        <div class="actions" id="actions"></div>
         <pre class="check-output" id="check-output" hidden></pre>
-      </fieldset>
+      </section>
 
-      <fieldset>
-        <legend id="table-title">Loading...</legend>
+      <section class="panel">
+        <h2 id="table-title">Loading...</h2>
         <p class="note" id="table-note"></p>
         <div class="grid-box"><table class="grid" id="grid"></table></div>
         <div class="buttons">
           <div class="left">
-            <button type="button" id="new-button">New</button>
-            <button type="button" id="delete-button" disabled>Delete</button>
+            <button type="button" id="new-button" class="default">New</button>
+            <button type="button" id="delete-button" class="danger" disabled>Delete</button>
           </div>
           <button type="button" id="reload-button">Reload</button>
         </div>
-      </fieldset>
+      </section>
 
-      <fieldset id="editor" hidden>
-        <legend id="editor-title">Edit</legend>
+      <section class="panel" id="editor" hidden>
+        <h2 id="editor-title">Edit</h2>
         <form id="editor-form" class="layout" autocomplete="off"></form>
         <div class="buttons">
           <button type="button" id="cancel-button">Cancel</button>
           <button type="button" id="save-button" class="default">Save</button>
         </div>
-      </fieldset>
+      </section>
     </main>
   </div>
 
   <input type="file" id="upload-input" accept=".json,application/json" hidden>
 
-  <dialog class="message-box" id="message-box">
-    <div class="title-bar"><span id="message-title">Settings</span><button type="button" id="message-close" aria-label="Close">&#x2715;</button></div>
-    <div class="body"><div id="message-text"></div></div>
-    <div class="footer"><button type="button" class="default" id="message-ok">OK</button></div>
+  <dialog class="message-box" id="message-box" aria-labelledby="message-title">
+    <h2 id="message-title">Settings</h2>
+    <p id="message-text"></p>
+    <div class="buttons">
+      <button type="button" id="message-cancel">Cancel</button>
+      <button type="button" class="default" id="message-ok">OK</button>
+    </div>
   </dialog>
 
-  <div class="status-strip"><span id="status">Ready</span><span class="spring"></span><span class="file" id="status-title"></span></div>
+  <div class="status-strip"><span id="status" role="status">Ready</span><span class="file" id="status-title"></span></div>
   <script src="settings.js"></script>
 </body>
 </html>

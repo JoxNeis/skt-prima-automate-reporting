@@ -1,10 +1,3 @@
-"""Anomalies: an inspection with any reading past its brand's anomaly tolerance
-(specifications.*_anomaly_tolerance) is appended to the anomaly workbook.
-
-Readings checked: BE = UB [1-6] (burn_end), ME = UH [1-6] (mouth_end),
-CW = Avg CW [1] / 3 and Avg CW [2] / 3 (cigarette_weight). A metric whose anomaly tolerance is
-empty is not checked.
-"""
 import logging
 from pathlib import Path
 from typing import Optional
@@ -26,7 +19,6 @@ ANOMALY_OUTPUT = OutputTarget(
     columns=ANOMALY_COLUMNS,
 )
 
-# key: (label, record fields, Specification check, target attribute, anomaly tolerance attribute)
 _METRICS = {
     "be": ("BE", [f"ub_{n}" for n in range(1, 7)], Specification.is_burn_end_anomaly,
            "burn_end", "burn_end_anomaly_tolerance"),
@@ -38,7 +30,6 @@ _METRICS = {
 
 
 def find_anomaly(record: dict) -> Optional[dict]:
-    """The record plus anomaly fields if any reading is past its anomaly tolerance, else None."""
     specification: Specification = record[SPECIFICATION_KEY]
     fields, labels = {}, []
     for key, (label, record_fields, is_anomaly, target, tolerance) in _METRICS.items():
@@ -55,7 +46,6 @@ def find_anomaly(record: dict) -> Optional[dict]:
 
 
 def find_anomalies(records: list) -> list:
-    """The anomalous records (with anomaly fields), in report order."""
     anomalies = [anomaly for record in records if (anomaly := find_anomaly(record)) is not None]
     if anomalies:
         log.info("ANOMALIES: %d of %d inspections", len(anomalies), len(records))
@@ -63,7 +53,6 @@ def find_anomalies(records: list) -> list:
 
 
 def ensure_anomaly_workbook(path: Path) -> None:
-    """Create the anomaly workbook (headers + empty table) if it doesn't exist yet."""
     if path.exists():
         return
     if not path.parent.is_dir():

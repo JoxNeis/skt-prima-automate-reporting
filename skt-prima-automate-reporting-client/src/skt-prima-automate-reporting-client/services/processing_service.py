@@ -1,15 +1,3 @@
-"""Processes one device's report on the client:
-
-1. calculate every sample (record_service) - nothing is written if this fails
-2. archive: one new workbook per report date and Set Sample (kept even if a later step fails)
-3. append to SKT PRIMA MONITORING PLANT, SKT DATABASE IPC and, for anomalies, the ANOMALY
-   workbook, in one hidden Excel, then save each
-4. save the last ID tanggapan (configurations.last_response_id)
-
-Raises ReportError when the report wasn't delivered (the client replies "failed", so the
-server sends the same samples again next time). A PostAppendError means rows are already in
-a workbook: the caller replies "success" so they aren't appended twice.
-"""
 import logging
 import sqlite3
 from dataclasses import dataclass, field
@@ -41,7 +29,6 @@ from utils.value_utils import get_local_timezone
 
 log = logging.getLogger(__name__)
 
-# The progress steps of processing one report (fetch_service puts the connection steps around them).
 STEP_CALCULATE = "Calculating"
 STEP_ARCHIVE = "Writing archives"
 STEP_OPEN_EXCEL = "Opening workbooks"
@@ -53,8 +40,6 @@ PROCESS_STEPS = [STEP_CALCULATE, STEP_ARCHIVE, STEP_OPEN_EXCEL, STEP_APPEND, STE
 
 @dataclass(frozen=True)
 class AppendedRows:
-    """The rows written to one output workbook."""
-
     label: str
     workbook_path: Path
     worksheet_name: str
@@ -64,8 +49,6 @@ class AppendedRows:
 
 @dataclass
 class ProcessResult:
-    """What processing one report did."""
-
     record_count: int = 0
     anomaly_count: int = 0
     archive_paths: list = field(default_factory=list)
@@ -81,10 +64,6 @@ def _configured_path(connection: sqlite3.Connection, key: str, label: str) -> Pa
 
 
 def load_output_paths(connection: sqlite3.Connection) -> tuple:
-    """(archive folder, {OutputTarget: workbook path}). Raises if a required workbook is missing.
-
-    The anomaly workbook may be missing (it's created on the first anomaly) but its folder must exist.
-    """
     archive_folder = _configured_path(connection, CONFIG_ARCHIVE_FOLDER, "archive folder")
     if archive_folder.exists() and not archive_folder.is_dir():
         raise WorkbookNotFoundError(f"{CONFIG_ARCHIVE_FOLDER} {archive_folder} isn't a folder.")
@@ -118,10 +97,6 @@ def process_report(
     current_time: Optional[datetime] = None,
     progress=NULL_PROGRESS,
 ) -> ProcessResult:
-    """Calculate, archive and append one report. See the module docstring for the steps.
-
-    progress: a ProgressBar with the steps of PROCESS_STEPS (or NULL_PROGRESS).
-    """
     progress.start(STEP_CALCULATE, "loading settings")
     local_timezone = get_local_timezone()
     archive_folder, paths = load_output_paths(connection)
@@ -158,7 +133,6 @@ def process_report(
     try:
         result.appended = _append_to_workbooks(batches, paths, progress)
     except PartialAppendError:
-        # Rows are in some workbooks: keep their IDs used, so they never repeat.
         _save_counters(connection, prepared, result)
         raise
     progress.start(STEP_SAVE_IDS)
@@ -167,7 +141,6 @@ def process_report(
 
 
 def _save_counters(connection: sqlite3.Connection, prepared, result: ProcessResult) -> None:
-    """Save the last ID tanggapan and row UUID numbers, once rows reached a workbook."""
     last_id = prepared.records[-1][RESPONSE_ID_KEY]
     try:
         with transaction(connection):
@@ -188,11 +161,6 @@ def _save_counters(connection: sqlite3.Connection, prepared, result: ProcessResu
 
 
 def _append_to_workbooks(batches: list, paths: dict, progress=NULL_PROGRESS) -> list:
-    """Append each batch to its workbook in one hidden Excel, then save them in order.
-
-    Nothing is saved unless every workbook could be opened and written. If a save fails after
-    another workbook was saved, raises PartialAppendError.
-    """
     progress.start(STEP_OPEN_EXCEL, "starting Excel")
     with ExcelApplication() as excel:
         sheets = []

@@ -1,8 +1,3 @@
-"""The small web server behind the settings page. Only reachable from this PC (127.0.0.1), and
-requests from other websites are refused, so they can't change the settings.
-
-Kept identical in the client and server packages.
-"""
 import json
 import logging
 from functools import partial
@@ -27,8 +22,6 @@ CONTENT_TYPES = {
 
 
 class Download:
-    """A file the page downloads: returned by a GET route."""
-
     def __init__(self, content: bytes, file_name: str, content_type: str = "application/json") -> None:
         self.content, self.file_name, self.content_type = content, file_name, content_type
 
@@ -43,7 +36,6 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
         self.extra_post = post_routes
         super().__init__(*args, **kwargs)
 
-    # region ROUTES
     def do_GET(self) -> None:
         if not self._is_own_host():
             return
@@ -75,9 +67,7 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
         body = self._read_json_body()
         if body is not None:
             self._run(lambda: routes[path](body if isinstance(body, dict) else {}))
-    # endregion
 
-    # region SECURITY
     def _allowed_hosts(self) -> set:
         port = self.server.server_address[1]
         return {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -97,9 +87,7 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "Expected JSON."}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
             return False
         return True
-    # endregion
 
-    # region IO
     def _read_json_body(self) -> Any:
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -115,12 +103,11 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
             return None
 
     def _run(self, action: Callable[[], Any]) -> None:
-        """Run an API action. Expected problems are shown on the page as a message."""
         try:
             result = action()
         except SettingsError as error:
             result = {"ok": False, "error": str(error)}
-        except Exception as error:  # noqa: BLE001 - shown to the local user, logged in full
+        except Exception as error:  # noqa: BLE001
             log.exception("SETTINGS_PAGE_ERROR")
             result = {"ok": False, "error": f"{type(error).__name__}: {error}"}
         if isinstance(result, Download):
@@ -131,7 +118,6 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(result)
 
     def _send_file(self, name: str) -> None:
-        """Send one file of the pages folder. Only files directly in it can be read."""
         available = {path.name: path for path in PAGES_DIR.iterdir() if path.is_file()}
         path = available.get(name)
         if path is None or path.suffix not in CONTENT_TYPES:
@@ -158,12 +144,10 @@ class SettingsRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args) -> None:
         if self.command == "POST":
             log.info("%s %s -> %s", self.command, self.path, args[1] if len(args) > 1 else "")
-    # endregion
 
 
 def create_web_server(host: str, port: int, crud: Crud, title: str,
                       get_routes: dict = None, post_routes: dict = None) -> ThreadingHTTPServer:
-    """The settings page server on host:port (use 127.0.0.1)."""
     handler = partial(
         SettingsRequestHandler, crud=crud, title=title,
         get_routes=get_routes or {}, post_routes=post_routes or {},
