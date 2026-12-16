@@ -2,7 +2,14 @@ import ipaddress
 import json
 from typing import Optional
 
-from utils.validation_utils import is_blank, is_valid_id, is_valid_ip_address, is_valid_port, normalize_mac_address
+from utils.validation_utils import (
+    is_blank,
+    is_valid_id,
+    is_valid_ip_address,
+    is_valid_port,
+    is_valid_response_id,
+    normalize_mac_address,
+)
 
 
 class Device:
@@ -11,6 +18,7 @@ class Device:
     NonValidMacAddress = "Device.NonValidMacAddress"
     NonValidPort = "Device.NonValidPort"
     NonValidCertificate = "Device.NonValidCertificate"
+    NonValidLastResponseId = "Device.NonValidLastResponseId"
 
     def __init__(
         self,
@@ -24,8 +32,10 @@ class Device:
         id: Optional[int] = None,
         bagian: str = "",
         certificate: Optional[str] = None,
+        last_response_id: Optional[str] = None,
     ) -> None:
         self.id = id
+        self.last_response_id = last_response_id
         self.plant = plant
         self.building = building
         self.unit = unit
@@ -94,6 +104,19 @@ class Device:
         self._certificate = text + "\n"
 
     @property
+    def last_response_id(self) -> Optional[str]:
+        return self._last_response_id
+
+    @last_response_id.setter
+    def last_response_id(self, value: Optional[str]) -> None:
+        if is_blank(value):
+            self._last_response_id = None
+            return
+        if not is_valid_response_id(value):
+            raise ValueError(Device.NonValidLastResponseId)
+        self._last_response_id = str(value).strip()
+
+    @property
     def name(self) -> str:
         return self._name
 
@@ -158,6 +181,7 @@ class Device:
             "serial_code": self.serial_code,
             "mac_address": self.mac_address,
             "port": self.port,
+            "last_response_id": self.last_response_id,
         }
 
     def to_json(self) -> str:
@@ -176,6 +200,7 @@ class Device:
             serial_code=data.get("serial_code", ""),
             mac_address=data.get("mac_address"),
             port=data.get("port"),
+            last_response_id=data.get("last_response_id"),
         )
 
     @classmethod
@@ -186,7 +211,7 @@ class Device:
         return (
             f"Device(id={self.id!r}, plant={self.plant!r}, building={self.building!r}, "
             f"unit={self.unit!r}, bagian={self.bagian!r}, name={self.name!r}, serial_code={self.serial_code!r}, "
-            f"mac_address={self.mac_address!r}, port={self.port!r})"
+            f"mac_address={self.mac_address!r}, port={self.port!r}, last_response_id={self.last_response_id!r})"
         )
 
     def __eq__(self, other: object) -> bool:

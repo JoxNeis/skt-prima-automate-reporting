@@ -2,12 +2,14 @@ import logging
 import socket
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Optional
 
 from config import (
     CONFIG_BAGIAN,
     CONFIG_BUILDING,
     CONFIG_DEVICE_NAME,
+    CONFIG_LAST_DATA_DATE,
     CONFIG_LISTEN_HOST,
     CONFIG_LISTEN_PORT,
     CONFIG_MAC_ADDRESS,
@@ -16,6 +18,7 @@ from config import (
     CONFIG_REPORT_VIEW,
     CONFIG_SERIAL_CODE,
     CONFIG_UNIT,
+    DATA_DATE_FORMAT_EXAMPLE,
     ENV_FILE,
     ENV_MYSQL_DATABASE,
     ENV_MYSQL_HOST,
@@ -48,6 +51,33 @@ def _int(connection: sqlite3.Connection, name: str, default: int) -> int:
         return int(value)
     except ValueError as error:
         raise SettingsValueError(f"{name} must be a whole number, not {value!r}.") from error
+
+
+def parse_data_date(value: Optional[str]) -> Optional[datetime]:
+    """Reads last_data_date: the report end column's value of the newest sample delivered (MySQL local time)."""
+    if value is None or not str(value).strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(value).strip())
+    except ValueError as error:
+        raise SettingsValueError(
+            f"{CONFIG_LAST_DATA_DATE} must be a date and time such as {DATA_DATE_FORMAT_EXAMPLE}, not {value!r}."
+        ) from error
+    if parsed.tzinfo is not None:
+        raise SettingsValueError(f"{CONFIG_LAST_DATA_DATE} is MySQL's local time: leave out the time zone.")
+    return parsed
+
+
+def format_data_date(value: datetime) -> str:
+    return value.isoformat(sep=" ")
+
+
+def load_last_data_date(connection: sqlite3.Connection) -> Optional[datetime]:
+    return parse_data_date(get_configuration(connection, CONFIG_LAST_DATA_DATE))
+
+
+def save_last_data_date(connection: sqlite3.Connection, value: datetime) -> None:
+    set_configuration(connection, CONFIG_LAST_DATA_DATE, format_data_date(value))
 
 
 def listen_address(connection: sqlite3.Connection) -> tuple:

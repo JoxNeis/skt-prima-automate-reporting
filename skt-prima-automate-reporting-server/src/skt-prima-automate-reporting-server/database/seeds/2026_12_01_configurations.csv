@@ -10,3 +10,4 @@ id,name,value
 9,"listen_port","5000"
 10,"report_view","summary_report"
 11,"report_end_column","End"
+12,"last_data_date",""

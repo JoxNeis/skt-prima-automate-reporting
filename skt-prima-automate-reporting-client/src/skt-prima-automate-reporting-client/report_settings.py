@@ -72,7 +72,7 @@ ADD_MISSING_COLUMNS = {ROW_UUID_HEADER}
 
 FIELDS = {
     "row_number": "One more than the highest number already in the column (the Monitoring Plant's NO)",
-    "response_id": "ID tanggapan: YYMMDD###, continuing after configurations.last_response_id",
+    "response_id": "ID tanggapan: YYMMDD###, continuing after the device's devices.last_response_id",
     "row_uuid": "The row's ID in every workbook: PLANT_UNIT_YYMMDD_NNNN (ROW_UUID_FORMAT)",
     "submitted_at": "When the server sent the report",
     "inspected_at": "The view's Start (date and time)",

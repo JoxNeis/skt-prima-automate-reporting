@@ -8,6 +8,7 @@ from config import (
     CONFIG_BAGIAN,
     CONFIG_BUILDING,
     CONFIG_DEVICE_NAME,
+    CONFIG_LAST_DATA_DATE,
     CONFIG_LISTEN_HOST,
     CONFIG_LISTEN_PORT,
     CONFIG_MAC_ADDRESS,
@@ -19,15 +20,33 @@ from config import (
     ENV_FILE,
     TLS_CERTIFICATE_FILE,
 )
-from dao.sent_report_dao import fail_pending_reports, last_success_end
+from dao.sent_report_dao import fail_pending_reports
 from database.connect_to_database import connect_to_database
 from services.mysql_service import fetch_samples_after
-from services.settings_service import current_ip_address, load_identity, load_mysql_settings
+from services.settings_service import (
+    SettingsValueError,
+    current_ip_address,
+    format_data_date,
+    load_identity,
+    load_last_data_date,
+    load_mysql_settings,
+    parse_data_date,
+)
 from services.tls_service import ensure_certificate
 from web.crud import Column, Crud, SettingsError, TableDef
 from web.web_server import Download
 
 DEVICE_FILE_FORMAT = "skt-prima-device/1"
+
+
+def _validate_configuration(row: dict) -> dict:
+    if row.get("name") == CONFIG_LAST_DATA_DATE:
+        try:
+            value = parse_data_date(row.get("value"))
+        except SettingsValueError as error:
+            raise SettingsError(str(error)) from error
+        row["value"] = format_data_date(value) if value else ""
+    return row
 
 
 TABLES = [
@@ -42,9 +61,14 @@ TABLES = [
             f"finds the current IP from it, so no IP is saved.\n"
             f"{CONFIG_LISTEN_HOST} / {CONFIG_LISTEN_PORT}: where the server listens (restart the server after a change).\n"
             f"{CONFIG_REPORT_VIEW} / {CONFIG_REPORT_END_COLUMN}: the view read and its end-time column.\n"
+            f"{CONFIG_LAST_DATA_DATE}: the {CONFIG_REPORT_END_COLUMN} value of the newest sample delivered, "
+            f"such as 2026-11-30 10:05:00 (MySQL's local time). The next report sends the samples after it; "
+            f"empty = every sample. Updated only after the client reports success. Set it earlier to send "
+            f"samples again.\n"
             f"The MySQL connection (MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD) "
             f"is read from the environment or {ENV_FILE}, not from here."
         ),
+        validate=_validate_configuration,
     ),
     TableDef(
         "sent_reports", "Report history",
@@ -59,8 +83,8 @@ TABLES = [
             Column("completed_at", "Completed (UTC)", readonly=True),
             Column("last_report_uuid", "Report UUID", readonly=True),
         ),
-        note=("The next report holds the samples after the newest 'Last End' of a success row. "
-              "Delete success rows to send their samples again."),
+        note=(f"A log of every report. Where the next report starts is set by {CONFIG_LAST_DATA_DATE} in the "
+              "Configuration, not by this table."),
         order_by="id DESC", can_create=False, can_edit=False,
     ),
 ]
@@ -101,8 +125,14 @@ def check_settings(_body: dict) -> dict:
             report(True, f"TLS certificate: {TLS_CERTIFICATE_FILE}")
         except Exception as error:  # noqa: BLE001
             report(False, f"TLS certificate: {error}")
-        last_end = last_success_end(connection)
-        report(True, f"last successful report ends at: {last_end or '(none yet: the next report sends every sample)'}")
+        try:
+            last_end = load_last_data_date(connection)
+        except SettingsValueError as error:
+            report(False, str(error))
+            return {"ok": True, "lines": lines}
+        report(True, f"{CONFIG_LAST_DATA_DATE}: " + (
+            f"the next report sends the samples after {format_data_date(last_end)}" if last_end else
+            "empty: the next report sends every sample"))
         try:
             settings = load_mysql_settings(connection)
             samples = fetch_samples_after(settings, last_end)

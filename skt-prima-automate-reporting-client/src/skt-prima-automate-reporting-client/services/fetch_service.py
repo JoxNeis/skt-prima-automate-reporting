@@ -4,9 +4,9 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Callable, Optional, Sequence
 
-from config import CONFIG_CLIENT_BIND_IP, CONFIG_LAST_RESPONSE_ID, SERVER_DEFAULT_PORT
+from config import CONFIG_CLIENT_BIND_IP, SERVER_DEFAULT_PORT
 from dao.configuration_dao import get_configuration
-from dao.device_dao import list_devices
+from dao.device_dao import get_last_response_id, list_devices
 from dao.log_dao import insert_log
 from models.Device import Device
 from services.address_service import STEP_RESOLVE
@@ -70,11 +70,13 @@ def choose_devices(connection: sqlite3.Connection, wanted: Optional[Sequence[str
     return [device for device in devices if device.id in chosen]
 
 
-def _last_response_id(connection: sqlite3.Connection) -> str:
+def _last_response_id(connection: sqlite3.Connection, device: Device) -> str:
+    if device.id is None:
+        return device.last_response_id or ""
     try:
-        return get_configuration(connection, CONFIG_LAST_RESPONSE_ID) or ""
+        return get_last_response_id(connection, device.id) or ""
     except sqlite3.Error:
-        return ""
+        return device.last_response_id or ""
 
 
 def fetch_device(connection: sqlite3.Connection, device: Device, position: str = "",
@@ -84,7 +86,7 @@ def fetch_device(connection: sqlite3.Connection, device: Device, position: str =
     def process(data: dict) -> bool:
         try:
             state["result"] = process_report(connection, device, data, progress=bar)
-            log_context(last_id=_last_response_id(connection))
+            log_context(last_id=_last_response_id(connection, device))
             return True
         except PostAppendError as error:
             log.error("PARTIALLY_DELIVERED: %s", error)
@@ -106,10 +108,10 @@ def fetch_device(connection: sqlite3.Connection, device: Device, position: str =
             on_status(device, DEVICE_CONNECTED, f"{address}  {step}")
 
     def client_info() -> dict:
-        return {FIELD_CLIENT: os.environ.get("COMPUTERNAME", ""), FIELD_LAST_ID: _last_response_id(connection)}
+        return {FIELD_CLIENT: os.environ.get("COMPUTERNAME", ""), FIELD_LAST_ID: _last_response_id(connection, device)}
 
     label = device.name or device.serial_code or str(device.id)
-    log_context(device=label, last_id=_last_response_id(connection))
+    log_context(device=label, last_id=_last_response_id(connection, device))
     bar = ProgressBar(f"{position} {label}".strip(), DEVICE_STEPS, on_step=show_step)
     bar.__enter__()
     try:

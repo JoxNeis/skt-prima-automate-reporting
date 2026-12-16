@@ -67,6 +67,13 @@ def is_valid_readings(values, count: int) -> bool:
     )
 
 
+RESPONSE_ID_PATTERN = re.compile(r"(\d{6})-?(\d{3,})")
+
+
+def is_valid_response_id(value) -> bool:
+    return RESPONSE_ID_PATTERN.fullmatch(str(value).strip()) is not None
+
+
 def is_blank(value) -> bool:
     return value is None or str(value).strip() == ""
 

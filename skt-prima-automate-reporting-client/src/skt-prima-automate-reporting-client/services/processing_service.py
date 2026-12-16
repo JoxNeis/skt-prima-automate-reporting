@@ -5,8 +5,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from config import CONFIG_ARCHIVE_FOLDER, CONFIG_LAST_RESPONSE_ID
-from dao.configuration_dao import get_configuration, set_configuration
+from config import CONFIG_ARCHIVE_FOLDER
+from dao.configuration_dao import get_configuration
+from dao.device_dao import get_last_response_id, set_last_response_id
 from dao.sequence_dao import last_numbers, save_last_numbers
 from database.transaction import transaction
 from models.Device import Device
@@ -100,7 +101,11 @@ def process_report(
     progress.start(STEP_CALCULATE, "loading settings")
     local_timezone = get_local_timezone()
     archive_folder, paths = load_output_paths(connection)
-    last_response_id = check_last_response_id(get_configuration(connection, CONFIG_LAST_RESPONSE_ID))
+    device_label = device.name or device.serial_code or f"#{device.id}"
+    last_response_id = check_last_response_id(
+        get_last_response_id(connection, device.id) if device.id is not None else device.last_response_id,
+        device_label,
+    )
 
     prepared = prepare_records(
         data, device, Catalog.load(connection), local_timezone, last_response_id, current_time,
@@ -133,29 +138,31 @@ def process_report(
     try:
         result.appended = _append_to_workbooks(batches, paths, progress)
     except PartialAppendError:
-        _save_counters(connection, prepared, result)
+        _save_counters(connection, device, prepared, result)
         raise
     progress.start(STEP_SAVE_IDS)
-    _save_counters(connection, prepared, result)
+    _save_counters(connection, device, prepared, result)
     return result
 
 
-def _save_counters(connection: sqlite3.Connection, prepared, result: ProcessResult) -> None:
+def _save_counters(connection: sqlite3.Connection, device: Device, prepared, result: ProcessResult) -> None:
     last_id = prepared.records[-1][RESPONSE_ID_KEY]
+    label = device.name or device.serial_code or f"#{device.id}"
     try:
         with transaction(connection):
-            set_configuration(connection, CONFIG_LAST_RESPONSE_ID, last_id)
+            set_last_response_id(connection, device.id, last_id)
             save_last_numbers(connection, prepared.row_sequences)
     except sqlite3.Error as error:
         raise LastResponseSaveError(
-            f"The rows were appended, but {CONFIG_LAST_RESPONSE_ID} and the row UUID numbers couldn't be saved: "
-            f"{error}. Set {CONFIG_LAST_RESPONSE_ID} to {last_id!r} on the settings page before the next report, "
-            "or the IDs will repeat.",
+            f"The rows were appended, but the last ID tanggapan of device {label} and the row UUID numbers "
+            f"couldn't be saved: {error}. Set the device's last ID tanggapan to {last_id!r} on the settings page "
+            "(Devices) before the next report, or the IDs will repeat.",
             [item.workbook_path for item in result.appended],
             len(prepared.records),
         ) from error
+    device.last_response_id = last_id
     result.last_response_id = last_id
-    log.info("LAST_RESPONSE_ID: %s, row UUIDs up to %s", last_id,
+    log.info("LAST_RESPONSE_ID: device %s %s, row UUIDs up to %s", label, last_id,
              ", ".join(f"{plant}_{unit}_{day:%y%m%d}_{number:04d}"
                        for (plant, unit, day), number in sorted(prepared.row_sequences.items())))
 

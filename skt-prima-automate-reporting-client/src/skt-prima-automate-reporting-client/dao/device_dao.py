@@ -3,7 +3,8 @@ from typing import Optional
 
 from models.Device import Device
 
-_COLUMNS = ("name", "serial_code", "mac_address", "port", "plant", "building", "unit", "bagian", "certificate")
+_COLUMNS = ("name", "serial_code", "mac_address", "port", "plant", "building", "unit", "bagian", "certificate",
+            "last_response_id")
 
 
 def row_to_device(row: sqlite3.Row) -> Device:
@@ -34,3 +35,18 @@ def save_device(connection: sqlite3.Connection, device: Device) -> int:
         [*data, device.id],
     )
     return device.id
+
+
+def get_last_response_id(connection: sqlite3.Connection, device_id: int) -> Optional[str]:
+    row = connection.execute("SELECT last_response_id FROM devices WHERE id = ?", (device_id,)).fetchone()
+    if row is None or row["last_response_id"] is None or not str(row["last_response_id"]).strip():
+        return None
+    return str(row["last_response_id"]).strip()
+
+
+def set_last_response_id(connection: sqlite3.Connection, device_id: int, value: Optional[str]) -> None:
+    updated = connection.execute(
+        "UPDATE devices SET last_response_id = ? WHERE id = ?", (value, device_id)
+    ).rowcount
+    if not updated:
+        raise sqlite3.IntegrityError(f"device #{device_id} no longer exists")

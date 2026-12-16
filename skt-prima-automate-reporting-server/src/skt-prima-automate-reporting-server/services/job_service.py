@@ -3,11 +3,19 @@ from contextlib import closing
 from datetime import datetime, timezone
 from typing import Callable, Optional
 
-from dao.sent_report_dao import complete_sent_report, fail_pending_reports, insert_sent_report, last_success_end
+from config import CONFIG_LAST_DATA_DATE
+from dao.sent_report_dao import complete_sent_report, fail_pending_reports, insert_sent_report
 from database.connect_to_database import connect_to_database
+from database.transaction import transaction
 from models.SentReport import SentReport
 from services.mysql_service import fetch_samples_after, newest_end
-from services.settings_service import load_identity, load_mysql_settings
+from services.settings_service import (
+    format_data_date,
+    load_identity,
+    load_last_data_date,
+    load_mysql_settings,
+    save_last_data_date,
+)
 from utils.progress import NULL_PROGRESS
 from utils.terminal import LOG_SUCCESS
 
@@ -41,7 +49,7 @@ class ReportJob(ServerJob):
             progress.detail("1/3 reading settings", 0, 3)
             identity = load_identity(connection)
             settings = load_mysql_settings(connection)
-            samples_after: Optional[datetime] = last_success_end(connection)
+            samples_after: Optional[datetime] = load_last_data_date(connection)
             after = samples_after.isoformat(sep=" ") if samples_after else "the start"
             progress.detail(f"2/3 reading MySQL {settings.view} after {after}", 1, 3)
             samples = self._fetch_samples(settings, samples_after)
@@ -68,12 +76,18 @@ class ReportJob(ServerJob):
         }
 
     def on_success(self, token: str, data: dict) -> None:
-        with closing(self._connect()) as connection:
+        last_end: Optional[datetime] = data["report"]["last_sample_end"]
+        with closing(self._connect()) as connection, transaction(connection):
             complete_sent_report(connection, token, SentReport.SUCCESS, None)
-        log.info("REPORT_SUCCESS: token=%s samples=%s", token, data["report"]["sample_count"],
+            # Only a delivered report moves the start; a report without samples leaves it as it is.
+            if last_end is not None:
+                save_last_data_date(connection, last_end)
+        log.info("REPORT_SUCCESS: token=%s samples=%s %s=%s", token, data["report"]["sample_count"],
+                 CONFIG_LAST_DATA_DATE, format_data_date(last_end) if last_end else "(unchanged)",
                  extra=LOG_SUCCESS)
 
     def on_failed(self, token: str, data: dict, reason: str) -> None:
         with closing(self._connect()) as connection:
             complete_sent_report(connection, token, SentReport.FAILED, reason)
-        log.warning("REPORT_FAILED: token=%s reason=%s (the samples will be sent again)", token, reason)
+        log.warning("REPORT_FAILED: token=%s reason=%s (%s unchanged: the samples will be sent again)",
+                    token, reason, CONFIG_LAST_DATA_DATE)

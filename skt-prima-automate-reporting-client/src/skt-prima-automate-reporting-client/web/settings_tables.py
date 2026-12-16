@@ -8,7 +8,6 @@ from config import (
     CONFIG_ANOMALY_WORKBOOK,
     CONFIG_ARCHIVE_FOLDER,
     CONFIG_CLIENT_BIND_IP,
-    CONFIG_LAST_RESPONSE_ID,
     CONFIG_MONITORING_WORKBOOK,
     CONFIG_REPORT_WORKBOOK,
     SERVER_DEFAULT_PORT,
@@ -114,7 +113,6 @@ TABLES = [
             f"{CONFIG_REPORT_WORKBOOK}: SKT DATABASE IPC workbook (.xlsx)\n"
             f"{CONFIG_ANOMALY_WORKBOOK}: anomaly workbook (.xlsx; created on the first anomaly if missing)\n"
             f"{CONFIG_ARCHIVE_FOLDER}: folder the archives are written to\n"
-            f"{CONFIG_LAST_RESPONSE_ID}: last ID tanggapan written, such as 261106003 (updated automatically)\n"
             f"{CONFIG_CLIENT_BIND_IP}: optional, this PC's Ethernet IP to connect from (direct cable); empty = Windows chooses"
         ),
         order_by="id",
@@ -133,6 +131,10 @@ TABLES = [
             Column("building", "Building (gedung)", required=True),
             Column("unit", "Unit", required=True),
             Column("bagian", "Bagian", required=True, note=f"VFI is only calculated for {VFI_BAGIAN!r}."),
+            Column("last_response_id", "Last ID tanggapan",
+                   note="The last ID tanggapan written for this device, such as 261106003. The next report "
+                        "continues after it on the same day. Updated automatically after each report; "
+                        "kept when the device file is imported again."),
             Column("certificate", "TLS certificate", "textarea", in_grid=False,
                    note="Filled by 'Import device file'. The client only trusts this certificate for this device."),
         ),
@@ -265,11 +267,6 @@ def check_settings(_body: dict) -> dict:
                 report(True, f"{key}: {path}")
             else:
                 report(False, f"{key}: {path} doesn't exist")
-        try:
-            check_last_response_id(get_configuration(connection, CONFIG_LAST_RESPONSE_ID))
-            report(True, f"{CONFIG_LAST_RESPONSE_ID}: {get_configuration(connection, CONFIG_LAST_RESPONSE_ID) or '(none yet)'}")
-        except ConfigurationError as error:
-            report(False, str(error))
         report(is_excel_available(), "Microsoft Excel and pywin32 are installed" if is_excel_available()
                else "Microsoft Excel or pywin32 is missing")
 
@@ -283,6 +280,11 @@ def check_settings(_body: dict) -> dict:
             if missing:
                 report(False, f"device {label}: missing {', '.join(missing)}. Import its device file")
                 continue
+            try:
+                last_id = check_last_response_id(device.last_response_id, label)
+                report(True, f"device {label}: last ID tanggapan {last_id or '(none yet)'}")
+            except ConfigurationError as error:
+                report(False, str(error))
             ip_address = find_ip_address(device.mac_address, bind_ip)
             report(ip_address is not None, f"device {label}: MAC {device.mac_address} " + (
                 f"is at {ip_address}:{device.port or SERVER_DEFAULT_PORT}" if ip_address else
@@ -335,6 +337,7 @@ def import_device_file(body: dict) -> dict:
                 unit=data.get("unit") or "",
                 bagian=data.get("bagian") or "",
                 certificate=data.get("certificate"),
+                last_response_id=existing.last_response_id if existing else None,
             )
         except (TypeError, ValueError) as error:
             raise SettingsError(f"The device file has an invalid value: {error}") from error

@@ -22,7 +22,6 @@ CONFIG_MONITORING_WORKBOOK = "monitoring_workbook_path"
 CONFIG_REPORT_WORKBOOK = "report_workbook_path"
 CONFIG_ANOMALY_WORKBOOK = "anomaly_workbook_path"
 CONFIG_ARCHIVE_FOLDER = "archive_folder_path"
-CONFIG_LAST_RESPONSE_ID = "last_response_id"
 CONFIG_CLIENT_BIND_IP = "client_bind_ip"
 
 SERVER_DEFAULT_PORT = 5000

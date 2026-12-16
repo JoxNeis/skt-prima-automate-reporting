@@ -1,16 +1,7 @@
 import sqlite3
-from datetime import datetime
 from typing import Optional
 
 from models.SentReport import SentReport
-
-
-def last_success_end(connection: sqlite3.Connection) -> Optional[datetime]:
-    row = connection.execute(
-        "SELECT MAX(last_report_end) AS value FROM sent_reports "
-        "WHERE status = 'success' AND last_report_end IS NOT NULL"
-    ).fetchone()
-    return datetime.fromisoformat(row["value"]) if row and row["value"] else None
 
 
 def insert_sent_report(connection: sqlite3.Connection, report: SentReport) -> int:

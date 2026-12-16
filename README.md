@@ -26,14 +26,15 @@ The client asks each server device for its new inspection samples over TLS 1.3. 
 Server device (one per machine)                     Client PC (one)
 MySQL summary_report view
    |
-server: samples after the last SUCCESSFUL report
+server: samples after last_data_date (Configuration)
    |                <---- 1. request (unique token) ----
    |                ----- 2. report (token + samples) -->  3. calculate (groups -> brand -> specification)
    |                                                       4. archive (new workbook per date + Set Sample, always kept)
    |                                                       5. append (Excel): MONITORING PLANT, DATABASE IPC, ANOMALY
    |                <---- 6. result (token + success | failed)
-sent_reports: success -> the next report starts after it
-              failed  -> the same samples are sent again
+success -> last_data_date = the report's newest End, so the next report starts after it
+failed  -> last_data_date unchanged, so the same samples are sent again
+(sent_reports logs every report)
 ```
 
 - The server serves **one client connection at a time** and keeps running after each one disconnects.
@@ -66,6 +67,7 @@ The `.bat` files use `.venv` when it exists, otherwise Python on `PATH`.
    | `ip_address` | The IP the client connects to. Leave it empty to use the detected one |
    | `listen_host`, `listen_port` | Where the server listens (default `0.0.0.0`, `5000`) |
    | `report_view`, `report_end_column` | Default `summary_report` and `End` |
+   | `last_data_date` | The `report_end_column` value of the newest sample delivered, such as `2026-11-30 10:05:00`. The next report sends the samples after it. Empty = every sample. Updated automatically after each successful report; edit it to send samples again or to skip old ones |
 
 4. Click **Check settings**: every line should start with `OK`, including the MySQL connection.
 5. Click **Download device file**. This gives you `device-<serial>.json`, which holds the identity, address and TLS certificate. Copy it to the client PC, for example on a USB stick.
@@ -74,7 +76,7 @@ The `.bat` files use `.venv` when it exists, otherwise Python on `PATH`.
 ## Setting up the client
 
 1. Double-click **`setting-client.bat`**.
-2. **Import device file** for each server device. A device with the same serial code is updated, so you can import again after a server's IP or certificate changes.
+2. **Import device file** for each server device. A device with the same serial code is updated, so you can import again after a server's IP or certificate changes. Then set each device's **Last ID tanggapan** in **Devices**: the last "ID tanggapan" written for that device in SKT DATABASE IPC (such as `261106003`). Each device keeps its own value, updated automatically after each of its reports and kept when its device file is imported again.
 3. **Configuration**:
 
    | Name | Value |
@@ -83,7 +85,6 @@ The `.bat` files use `.venv` when it exists, otherwise Python on `PATH`.
    | `report_workbook_path` | SKT DATABASE IPC `.xlsx` (worksheet `IPC_SKT`) |
    | `anomaly_workbook_path` | ANOMALY `.xlsx`. Created automatically on the first anomaly if it doesn't exist |
    | `archive_folder_path` | Folder for the archives |
-   | `last_response_id` | The last "ID tanggapan" in SKT DATABASE IPC (such as `261106003`). It is updated automatically after each report |
    | `client_bind_ip` | Optional, see [Network](#network-direct-ethernet) |
 
 4. **Brands**, **Subbrands**, **Specifications**: each brand's targets, tolerances and **anomaly tolerances** (CW, BE, ME), with a validity period. A subbrand is a model such as `DSS12` and **belongs to a brand**; its id is the *Brand Code*. The seed adds the v2 models, with a brand per model prefix (rename them as needed).
@@ -100,7 +101,7 @@ The `.bat` files use `.venv` when it exists, otherwise Python on `PATH`.
 | Client: one device | | `... skt-prima-automate-reporting-client run <id, name, serial code or IP>` |
 | Settings pages | `setting-server.bat`, `setting-client.bat` | `... settings` |
 
-The client prints one line per device (`OK` / `FAILED` with the reason) and exits with code 1 if any device failed, so it can be scheduled with Windows Task Scheduler.
+The client prints one line per device (`OK` / `FAILED` with the reason) and exits with code 1 if any device failed, so it can be scheduled with Windows Task Scheduler. When every device was delivered, the `run-client.bat` window closes after 10 seconds (press a key to close it sooner; `CLOSE_AFTER_SECONDS` in the file). When a device failed, it stays open until a key is pressed, so the error can be read.
 
 Both show a **progress bar** for every step, with the log lines above it:
 
@@ -121,8 +122,10 @@ When the output isn't a console (Task Scheduler, or redirected to a file), each 
 
 Each page lists every table on the left. For the selected table you can:
 
-- **View** its rows in the grid.
-- **Create** a row with **New**, or **update** one by clicking it and then **Save**.
+- **View** its rows in the grid. Hover over a column header marked ⓘ to read its note.
+- **Change a value in its cell**: click the cell (or select it and start typing) and type. **Enter** saves, **Esc** cancels, **Tab** / **Shift+Tab** save and move to the next / previous cell, and clicking elsewhere also saves. A choice picked from a list is saved at once. While a cell is being edited, its column's note is shown above the grid. If a value is refused, the message says why and the cell stays open to fix it (or Esc to undo). The arrow keys move between cells.
+- **Edit all fields** of the selected row in a form, with every note and the fields not shown in the grid (such as a device's TLS certificate).
+- **Create** a row with **New**.
 - **Delete** the selected row.
 
 The pages only open on the same PC (`127.0.0.1`, server port 8765, client port 8766). Requests from other websites are refused. Values are checked by the same models the reports use, so an invalid IP or a negative tolerance is rejected with a message.
@@ -135,7 +138,7 @@ Every row gets a **UUID** `PLANT_UNIT_YYMMDD_NNNN` (such as `RK2_UNIT-6_261130_0
 | --- | --- |
 | **Archive** | A new workbook per **report date** and **Set Sample**: `<archive_folder>/<PLANT>/<year>/<week>/PLANT_GEDUNG_UNIT_YYMMDD_YYMMDDHHMMSS_SS_NNN.xlsx`. In order: the report (inspection) date, when the archive was created, the Set Sample, and a sequence number. Spaces become `-`. **Archives are never deleted**, even if a later step fails |
 | **SKT PRIMA MONITORING PLANT** | Every inspection is appended to `DATABASE` |
-| **SKT DATABASE IPC** | Every inspection is appended to `IPC_SKT`, with a new ID tanggapan |
+| **SKT DATABASE IPC** | Every inspection is appended to `IPC_SKT`, with a new ID tanggapan that continues after the device's Last ID tanggapan (on the same day) |
 | **ANOMALY** | Inspections with any UB, UH or CW reading further from the brand's target than its anomaly tolerance. The `ANOMALY` column says which (`BE`, `ME`, `CW`) |
 
 Formats in every workbook come from `config.py` on the client:
@@ -148,8 +151,9 @@ The calculation (CW ranges, averages, VFI, %In Spec, % O, targets) is the same a
 
 ## Retries and the report history
 
-- The server's **Report history** (`sent_reports`) has one row per request: the token, the status (`pending` → `success` | `failed`), the number of samples, and the newest `End`.
-- The next report holds the samples whose `End` is after the newest **successful** row. To send samples again, delete success rows on the server's settings page.
+- The next report holds the samples whose `End` (`report_end_column`) is after **`last_data_date`** in the server's Configuration. It is set to the report's newest `End` only after the client replies **success**. A failed or interrupted report leaves it unchanged, so the same samples are sent again.
+- To send samples again, set `last_data_date` to an earlier date and time on the server's settings page, such as `2026-12-12 06:00:00`. To send every sample, empty it. To skip old samples, set it later. **Check settings** shows where the next report starts and how many samples are waiting.
+- The server's **Report history** (`sent_reports`) is a log with one row per request: the token, the status (`pending` → `success` | `failed`), the number of samples, and the newest `End`. It doesn't decide where the next report starts.
 - The client replies `failed` when nothing reached the workbooks, for example when a workbook is open in Excel, a group isn't configured, or Excel is missing. Running again sends the same samples.
 - If some workbooks were saved but a later one couldn't be, the client still replies `success`, so the saved rows aren't duplicated. It logs which workbook needs the rows, which you can copy from the archive.
 - If the client disconnects without replying, the report counts as failed. Reports still `pending` when the server restarts are marked failed.

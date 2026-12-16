@@ -1,5 +1,4 @@
 import logging
-import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, tzinfo
@@ -25,12 +24,12 @@ from report_settings import (
 from services.calculation_service import calculate_record, parse_view_datetime, warn_about_unknown_lookups
 from utils.errors import ConfigurationError, InvalidInputError
 from utils.name_utils import clean_name_part
+from utils.validation_utils import RESPONSE_ID_PATTERN
 from utils.value_utils import ensure_excel_safe_text, is_missing, normalize_header_name, normalize_source_key
 
 log = logging.getLogger(__name__)
 
 RESPONSE_ID_KEY = "response_id"
-RESPONSE_ID_PATTERN = re.compile(r"(\d{6})-?(\d{3,})")
 BASE_VIEW_COLUMNS = (
     VIEW_WORKER_ID, VIEW_START, VIEW_SET_SAMPLE, VIEW_GROUP_ID, VIEW_GROUP_NAME, *VIEW_CW, *VIEW_UB, *VIEW_UH,
 )
@@ -254,13 +253,14 @@ def format_response_id(submission_date: date, number: int) -> str:
     return f"{submission_date:%y%m%d}{number:03d}"
 
 
-def check_last_response_id(value: Optional[str]) -> Optional[str]:
-    if value is None:
+def check_last_response_id(value: Optional[str], device_label: str = "") -> Optional[str]:
+    if value is None or not str(value).strip():
         return None
     if RESPONSE_ID_PATTERN.fullmatch(value.strip()) is None:
+        where = f" of device {device_label}" if device_label else ""
         raise ConfigurationError(
-            f"last_response_id {value!r} isn't an ID such as \"261106003\". Set it to the last ID "
-            "tanggapan in SKT DATABASE IPC on the settings page."
+            f"The last ID tanggapan{where} {value!r} isn't an ID such as \"261106003\". Set it to the "
+            "device's last ID tanggapan in SKT DATABASE IPC on the settings page (Devices)."
         )
     return value.strip()
 

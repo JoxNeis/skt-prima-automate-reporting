@@ -13,32 +13,39 @@
       <section class="panel" id="actions-box" hidden>
         <h2>Actions</h2>
         <div class="actions" id="actions"></div>
-        <pre class="check-output" id="check-output" hidden></pre>
+        <div class="check-box" id="check-box" hidden>
+          <pre class="check-output" id="check-output"></pre>
+          <div class="buttons"><button type="button" id="check-hide">Hide</button></div>
+        </div>
       </section>
 
       <section class="panel">
-        <h2 id="table-title">Loading...</h2>
+        <div class="table-head">
+          <h2 id="table-title">Loading...</h2>
+          <div class="toolbar">
+            <button type="button" id="new-button" class="default">New</button>
+            <button type="button" id="edit-button" disabled title="Open every field of the selected row, with notes">Edit all fields</button>
+            <button type="button" id="delete-button" class="danger" disabled>Delete</button>
+            <button type="button" id="reload-button">Reload</button>
+          </div>
+        </div>
         <p class="note" id="table-note"></p>
         <div class="grid-box"><table class="grid" id="grid"></table></div>
-        <div class="buttons">
-          <div class="left">
-            <button type="button" id="new-button" class="default">New</button>
-            <button type="button" id="delete-button" class="danger" disabled>Delete</button>
-          </div>
-          <button type="button" id="reload-button">Reload</button>
-        </div>
-      </section>
-
-      <section class="panel" id="editor" hidden>
-        <h2 id="editor-title">Edit</h2>
-        <form id="editor-form" class="layout" autocomplete="off"></form>
-        <div class="buttons">
-          <button type="button" id="cancel-button">Cancel</button>
-          <button type="button" id="save-button" class="default">Save</button>
-        </div>
+        <p class="hint" id="cell-hint" aria-live="polite"></p>
       </section>
     </main>
   </div>
+
+  <dialog class="editor-box" id="editor" aria-labelledby="editor-title">
+    <form id="editor-form" autocomplete="off">
+      <h2 id="editor-title">Edit</h2>
+      <div class="editor-fields layout" id="editor-fields"></div>
+      <div class="buttons editor-buttons">
+        <button type="button" id="cancel-button">Cancel</button>
+        <button type="submit" id="save-button" class="default">Save</button>
+      </div>
+    </form>
+  </dialog>
 
   <input type="file" id="upload-input" accept=".json,application/json" hidden>
 

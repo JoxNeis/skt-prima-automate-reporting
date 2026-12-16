@@ -22,6 +22,8 @@ CONFIG_LISTEN_HOST = "listen_host"
 CONFIG_LISTEN_PORT = "listen_port"
 CONFIG_REPORT_VIEW = "report_view"
 CONFIG_REPORT_END_COLUMN = "report_end_column"
+CONFIG_LAST_DATA_DATE = "last_data_date"
+DATA_DATE_FORMAT_EXAMPLE = "2026-11-30 10:05:00"
 
 SERVER_HOST = "0.0.0.0"
 SERVER_PORT = 5000

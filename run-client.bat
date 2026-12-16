@@ -15,12 +15,21 @@ if not defined PYTHON (
     exit /b 1
 )
 
+rem Seconds the window stays open after every device was delivered.
+set "CLOSE_AFTER_SECONDS=10"
+
 echo Fetching the reports of every device.
 echo.
 %PYTHON% skt-prima-automate-reporting-client\src\skt-prima-automate-reporting-client run
+set "RESULT=%errorlevel%"
 
 echo.
-if errorlevel 1 (echo It stopped with an error. Read the message above.) else (echo Done.)
-echo.
-pause
-endlocal
+if not "%RESULT%"=="0" (
+    echo It stopped with an error. Read the message above.
+    echo.
+    pause
+    endlocal & exit /b %RESULT%
+)
+echo Done. This window closes in %CLOSE_AFTER_SECONDS% seconds. Press any key to close it now.
+timeout /t %CLOSE_AFTER_SECONDS% >nul 2>nul
+endlocal & exit /b 0
