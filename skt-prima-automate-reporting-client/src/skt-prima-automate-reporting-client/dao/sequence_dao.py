@@ -1,10 +1,8 @@
-"""SQL for the `row_sequences` table: the last NNNN of each row UUID prefix (PLANT_UNIT_YYMMDD)."""
 import sqlite3
 from datetime import date
 
 
 def last_numbers(connection: sqlite3.Connection, keys: set) -> dict:
-    """{(plant, unit, report_date): last number} for the given keys (missing keys are 0)."""
     numbers = {key: 0 for key in keys}
     for plant, unit, report_date in keys:
         row = connection.execute(
@@ -17,7 +15,6 @@ def last_numbers(connection: sqlite3.Connection, keys: set) -> dict:
 
 
 def save_last_numbers(connection: sqlite3.Connection, numbers: dict) -> None:
-    """Insert or raise the last number of each (plant, unit, report_date); never lowers one."""
     for (plant, unit, report_date), number in numbers.items():
         connection.execute(
             "INSERT INTO row_sequences (plant, unit, report_date, last_number) VALUES (?, ?, ?, ?) "

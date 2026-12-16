@@ -1,18 +1,15 @@
-"""Asks each device for its report, one after the other, and processes it.
-
-For every device: connect (TLS 1.3) -> the server sends the samples after its last success ->
-process_report() -> reply success/failed. A failed device doesn't stop the others.
-"""
 import logging
+import os
 import sqlite3
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional, Sequence
 
-from config import CONFIG_CLIENT_BIND_IP
+from config import CONFIG_CLIENT_BIND_IP, CONFIG_LAST_RESPONSE_ID, SERVER_DEFAULT_PORT
 from dao.configuration_dao import get_configuration
 from dao.device_dao import list_devices
 from dao.log_dao import insert_log
 from models.Device import Device
+from services.address_service import STEP_RESOLVE
 from services.processing_service import PROCESS_STEPS, ProcessResult, process_report
 from services.tcp_client_service import (
     STEP_CONNECT,
@@ -22,14 +19,28 @@ from services.tcp_client_service import (
     ServerJobError,
     request_job_from_device,
 )
-from utils.errors import ConfigurationError, PostAppendError, ReportError
+from utils.dashboard import log_context
+from utils.errors import ConfigurationError, DeviceNotFoundError, PostAppendError, ReportError
 from utils.message_framing import ProtocolError
 from utils.progress import ProgressBar
+from utils.protocol import FIELD_CLIENT, FIELD_LAST_ID
+from utils.terminal import LOG_SUCCESS
+from utils.validation_utils import normalize_mac_address
 
 log = logging.getLogger(__name__)
 
-# Every step of one device, in order (the bar of each device).
-DEVICE_STEPS = [STEP_CONNECT, STEP_REQUEST, STEP_RECEIVE, *PROCESS_STEPS, STEP_SEND_RESULT]
+DEVICE_STEPS = [STEP_RESOLVE, STEP_CONNECT, STEP_REQUEST, STEP_RECEIVE, *PROCESS_STEPS, STEP_SEND_RESULT]
+
+DEVICE_WAITING = "waiting"
+DEVICE_CONNECTING = "connecting"
+DEVICE_CONNECTED = "connected"
+DEVICE_DELIVERED = "delivered"
+DEVICE_FAILED = "failed"
+StatusCallback = Callable[[Device, str, str], None]
+
+
+def _ignore_status(device: Device, status: str, detail: str) -> None:
+    pass
 
 
 @dataclass
@@ -39,31 +50,43 @@ class DeviceOutcome:
     message: str
 
 
-def choose_devices(connection: sqlite3.Connection, wanted: Optional[str] = None) -> list:
-    """All devices, or the one whose id, name, serial code or IP is `wanted`."""
+def choose_devices(connection: sqlite3.Connection, wanted: Optional[Sequence[str]] = None) -> list:
     devices = list_devices(connection)
     if not devices:
         raise ConfigurationError("There are no devices. Import a device file on the settings page.")
-    if wanted is None:
+    if not wanted:
         return devices
-    key = wanted.strip().casefold()
-    for device in devices:
-        if key in (str(device.id), device.name.casefold(), device.serial_code.casefold(),
-                   (device.ip_address or "").casefold()):
-            return [device]
-    raise ConfigurationError(f"No device has the id, name, serial code or IP {wanted!r}.")
+    chosen = set()
+    for text in wanted:
+        key = text.strip().casefold()
+        mac_address = normalize_mac_address(text)
+        for device in devices:
+            if key in (str(device.id), device.name.casefold(), device.serial_code.casefold()) \
+                    or (mac_address is not None and mac_address == device.mac_address):
+                chosen.add(device.id)
+                break
+        else:
+            raise ConfigurationError(f"No device has the id, name, serial code or MAC address {text!r}.")
+    return [device for device in devices if device.id in chosen]
 
 
-def fetch_device(connection: sqlite3.Connection, device: Device, position: str = "") -> DeviceOutcome:
-    """Fetch and process one device's report. Never raises for report/connection problems."""
+def _last_response_id(connection: sqlite3.Connection) -> str:
+    try:
+        return get_configuration(connection, CONFIG_LAST_RESPONSE_ID) or ""
+    except sqlite3.Error:
+        return ""
+
+
+def fetch_device(connection: sqlite3.Connection, device: Device, position: str = "",
+                 on_status: StatusCallback = _ignore_status) -> DeviceOutcome:
     state: dict = {}
 
     def process(data: dict) -> bool:
         try:
             state["result"] = process_report(connection, device, data, progress=bar)
+            log_context(last_id=_last_response_id(connection))
             return True
         except PostAppendError as error:
-            # Rows are already in a workbook: tell the server "success" so they aren't sent again.
             log.error("PARTIALLY_DELIVERED: %s", error)
             state["error"] = f"partially delivered: {error}"
             return True
@@ -72,18 +95,33 @@ def fetch_device(connection: sqlite3.Connection, device: Device, position: str =
             state["error"] = str(error)
             return False
 
+    def show_step(step: str) -> None:
+        if step == STEP_RESOLVE:
+            on_status(device, DEVICE_CONNECTING, f"finding MAC {device.mac_address}")
+            return
+        address = f"{device.ip_address}:{device.port or SERVER_DEFAULT_PORT}"
+        if step == STEP_CONNECT:
+            on_status(device, DEVICE_CONNECTING, address)
+        else:
+            on_status(device, DEVICE_CONNECTED, f"{address}  {step}")
+
+    def client_info() -> dict:
+        return {FIELD_CLIENT: os.environ.get("COMPUTERNAME", ""), FIELD_LAST_ID: _last_response_id(connection)}
+
     label = device.name or device.serial_code or str(device.id)
-    bar = ProgressBar(f"{position} {label}".strip(), DEVICE_STEPS)
+    log_context(device=label, last_id=_last_response_id(connection))
+    bar = ProgressBar(f"{position} {label}".strip(), DEVICE_STEPS, on_step=show_step)
     bar.__enter__()
     try:
-        success = request_job_from_device(device, process, progress=bar,
+        success = request_job_from_device(device, process, progress=bar, client_info=client_info,
                                           bind_ip=get_configuration(connection, CONFIG_CLIENT_BIND_IP))
-    except ConfigurationError as error:
+    except (ConfigurationError, DeviceNotFoundError) as error:
         success, state["error"] = False, str(error)
     except ServerJobError as error:
         success, state["error"] = False, f"the server could not create the report: {error}"
     except (OSError, ProtocolError) as error:
-        success, state["error"] = False, f"connection to {device.ip_address}:{device.port} failed: {error}"
+        success = False
+        state["error"] = f"connection to {device.ip_address}:{device.port or SERVER_DEFAULT_PORT} failed: {error}"
     except BaseException as error:
         bar.close(ok=False, message=f"stopped: {type(error).__name__}")
         raise
@@ -105,12 +143,16 @@ def fetch_device(connection: sqlite3.Connection, device: Device, position: str =
         log.warning("The log row couldn't be saved: %s", error)
     delivered = success and "error" not in state
     bar.close(ok=delivered, message=("delivered: " if delivered else "FAILED: ") + message[:120])
-    log.info("DEVICE_DONE: %s success=%s %s", label, success, message)
+    on_status(device, DEVICE_DELIVERED if delivered else DEVICE_FAILED, message)
+    log.log(logging.INFO if delivered else logging.ERROR, "DEVICE_DONE: %s success=%s %s", label, success, message,
+            extra=LOG_SUCCESS)
     return DeviceOutcome(device, delivered, message)
 
 
-def fetch_all(connection: sqlite3.Connection, wanted: Optional[str] = None) -> list:
-    """fetch_device() for each chosen device, in id order."""
+def fetch_all(connection: sqlite3.Connection, wanted: Optional[Sequence[str]] = None,
+              on_status: StatusCallback = _ignore_status) -> list:
     devices = choose_devices(connection, wanted)
-    return [fetch_device(connection, device, f"[{number}/{len(devices)}]")
+    for device in devices:
+        on_status(device, DEVICE_WAITING, "")
+    return [fetch_device(connection, device, f"[{number}/{len(devices)}]", on_status)
             for number, device in enumerate(devices, start=1)]

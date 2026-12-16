@@ -1,5 +1,3 @@
-"""What the client's settings page shows: every table, a settings check, and importing the
-device file a server's settings page downloads."""
 import json
 from contextlib import closing
 from datetime import date
@@ -13,6 +11,7 @@ from config import (
     CONFIG_LAST_RESPONSE_ID,
     CONFIG_MONITORING_WORKBOOK,
     CONFIG_REPORT_WORKBOOK,
+    SERVER_DEFAULT_PORT,
 )
 from dao.configuration_dao import get_configuration
 from dao.device_dao import find_device_by_serial_code, list_devices, save_device
@@ -25,6 +24,7 @@ from models.NonConformity import NonConformity
 from models.Specification import Specification
 from models.Subbrand import Subbrand
 from report_settings import VFI_BAGIAN, find_unknown_fields
+from services.address_service import find_ip_address
 from services.pywin_service import is_excel_available
 from services.record_service import Catalog, check_last_response_id
 from utils.errors import ConfigurationError
@@ -34,9 +34,8 @@ from web.crud import Column, Crud, SettingsError, TableDef, options_query
 DEVICE_FILE_FORMAT = "skt-prima-device/1"
 
 
-# region VALIDATION (through the models, so the page and the code agree)
 def _validate_device(row: dict) -> dict:
-    device = Device(**{key: ("" if value is None and key not in ("ip_address", "port", "certificate") else value)
+    device = Device(**{key: ("" if value is None and key not in ("mac_address", "port", "certificate") else value)
                        for key, value in row.items()})
     data = device.to_dict()
     return {key: data[key] for key in row}
@@ -58,7 +57,6 @@ def _validate_category(row: dict) -> dict:
 
 
 def _validate_group(row: dict) -> dict:
-    """The subbrand (if any) must belong to the group's brand."""
     if row.get("subbrand_id") is None:
         return row
     with closing(connect_to_database()) as connection:
@@ -90,7 +88,6 @@ def _validate_non_conformity(row: dict) -> dict:
         valid_until=date.fromisoformat(row["valid_until"]) if row["valid_until"] else None,
     )
     return row
-# endregion
 
 
 BRAND_OPTIONS = options_query("SELECT id, code || ' - ' || name FROM brands ORDER BY code")
@@ -127,7 +124,10 @@ TABLES = [
         (
             Column("name", "Name"),
             Column("serial_code", "Serial code"),
-            Column("ip_address", "IP address", required=True, note="The server device's IP on the network."),
+            Column("mac_address", "MAC address", required=True,
+                   note="The 'Physical Address' that ipconfig /all shows on the server "
+                        "device. Its IP is found from it for every connection and never saved. Both PCs must "
+                        "be on the same network."),
             Column("port", "Port", "int", note="Empty = 5000."),
             Column("plant", "Plant", required=True),
             Column("building", "Building (gedung)", required=True),
@@ -233,14 +233,13 @@ TABLES = [
 
 ACTIONS = [
     {"id": "check", "label": "Check settings", "kind": "post", "endpoint": "/api/check",
-     "note": "Checks the workbooks, devices, groups and specifications."},
+     "note": "Checks the workbooks, groups and specifications, and finds each device on the network."},
     {"id": "import-device", "label": "Import device file", "kind": "upload", "endpoint": "/api/import-device",
      "note": "The .json file downloaded from a server's settings page (identity + TLS certificate)."},
 ]
 
 
 def check_settings(_body: dict) -> dict:
-    """Lines describing what is ready and what to fix."""
     lines = []
 
     def report(ok: bool, text: str) -> None:
@@ -274,14 +273,20 @@ def check_settings(_body: dict) -> dict:
         report(is_excel_available(), "Microsoft Excel and pywin32 are installed" if is_excel_available()
                else "Microsoft Excel or pywin32 is missing")
 
+        bind_ip = get_configuration(connection, CONFIG_CLIENT_BIND_IP)
         devices = list_devices(connection)
         report(bool(devices), f"{len(devices)} device(s)")
         for device in devices:
             label = device.name or device.serial_code or f"#{device.id}"
-            missing = [name for name in ("ip_address", "certificate", "plant", "building", "unit", "bagian")
+            missing = [name for name in ("mac_address", "certificate", "plant", "building", "unit", "bagian")
                        if not getattr(device, name)]
-            report(not missing, f"device {label}: " + (f"missing {', '.join(missing)}" if missing else
-                                                        f"{device.ip_address}:{device.port or 5000}"))
+            if missing:
+                report(False, f"device {label}: missing {', '.join(missing)}. Import its device file")
+                continue
+            ip_address = find_ip_address(device.mac_address, bind_ip)
+            report(ip_address is not None, f"device {label}: MAC {device.mac_address} " + (
+                f"is at {ip_address}:{device.port or SERVER_DEFAULT_PORT}" if ip_address else
+                "wasn't found. Check that the device is on and on the same network as this PC"))
 
         catalog = Catalog.load(connection)
         report(bool(catalog.groups), f"{len(catalog.groups)} group(s)")
@@ -302,7 +307,6 @@ def check_settings(_body: dict) -> dict:
 
 
 def import_device_file(body: dict) -> dict:
-    """Create or update a device from the server's device file (matched by serial code)."""
     try:
         data = json.loads(body.get("content") or "")
     except json.JSONDecodeError as error:
@@ -315,12 +319,16 @@ def import_device_file(body: dict) -> dict:
 
     with closing(connect_to_database()) as connection, transaction(connection):
         existing = find_device_by_serial_code(connection, serial_code)
+        mac_address = data.get("mac_address") or (existing.mac_address if existing else None)
+        if not mac_address:
+            raise SettingsError("The device file has no MAC address. Update the server app, then download the "
+                                "device file again from its settings page.")
         try:
             device = Device(
                 id=existing.id if existing else None,
                 name=data.get("name") or "",
                 serial_code=serial_code,
-                ip_address=data.get("ip_address") or (existing.ip_address if existing else None),
+                mac_address=mac_address,
                 port=data.get("port") or (existing.port if existing else None),
                 plant=data.get("plant") or "",
                 building=data.get("building") or "",
@@ -332,8 +340,8 @@ def import_device_file(body: dict) -> dict:
             raise SettingsError(f"The device file has an invalid value: {error}") from error
         device_id = save_device(connection, device)
     action = "Updated" if existing else "Added"
-    return {"ok": True, "message": f"{action} device {device.name or serial_code} (#{device_id}) at "
-                                   f"{device.ip_address or 'no IP yet'}:{device.port or 5000}."}
+    return {"ok": True, "message": f"{action} device {device.name or serial_code} (#{device_id}) "
+                                   f"with MAC address {device.mac_address}."}
 
 
 def create_crud() -> Crud:

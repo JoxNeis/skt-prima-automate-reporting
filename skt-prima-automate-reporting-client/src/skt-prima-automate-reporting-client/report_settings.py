@@ -1,76 +1,47 @@
-"""Every reporting rule that management may change, in one file.
-
-Data that changes per brand/device lives in SQLite instead (edit it on the settings page):
-  - defects (code, view column, severity, category)      -> non_conformities, categories
-  - targets, tolerances, anomaly tolerances per brand    -> specifications
-  - group -> brand / model, Brand Code (= subbrands.id)  -> groups, subbrands
-  - plant, building, unit, bagian of a device            -> devices
-"""
 import re
 from typing import NamedTuple
 
-# region 1. VIEW COLUMNS (MySQL summary_report view on the server)
-VIEW_GROUP_ID = "ID Group / Cell"  # The group leader's ID, such as "U14C5".
-VIEW_GROUP_NAME = "Nama Group / Cell"  # Such as "G14 - CELL 7". Matched with groups.group_name.
+VIEW_GROUP_ID = "ID Group / Cell"
+VIEW_GROUP_NAME = "Nama Group / Cell"
 VIEW_WORKER_ID = "ID PPSKT"
-VIEW_WORKER_NAME = "Nama PPSKT"  # Optional.
-VIEW_SET_SAMPLE = "Set Sample"  # Must not be empty.
-VIEW_START = "Start"  # The inspection's start time. Its date is the inspection (report) date.
-VIEW_END = "End"  # Optional.
-# "Avg CW [1]" is the weight of cigarettes 1-3 together, "Avg CW [2]" of cigarettes 4-6.
+VIEW_WORKER_NAME = "Nama PPSKT"
+VIEW_SET_SAMPLE = "Set Sample"
+VIEW_START = "Start"
+VIEW_END = "End"
 VIEW_CW = ("Avg CW [1]", "Avg CW [2]")
-# Diameters of the 6 cigarettes: UB is the butt end (BE), UH the mouth end (ME).
 VIEW_UB = tuple(f"UB [{number}]" for number in range(1, 7))
 VIEW_UH = tuple(f"UH [{number}]" for number in range(1, 7))
-# endregion
 
 
-# region 2. DEFECTS (rows of the non_conformities table)
 class Defect(NamedTuple):
-    code: str  # Names the fields: "IF" gives nc_if (the count) and vfi_if (its VFI).
-    view_column: str  # The view column holding the count.
-    severity: float  # Spec column "Severity".
-    multiplier: float  # Its category's multiplier (categories.multiplier: H = 1, L = 0.1).
+    code: str
+    view_column: str
+    severity: float
+    multiplier: float
 
 
 def nc(code: str) -> str:
-    """The field of a defect's count: nc("IF") is "nc_if"."""
     return f"nc_{code.lower()}"
 
 
 def vfi(code: str) -> str:
-    """The field of a defect's VFI: vfi("IF") is "vfi_if"."""
     return f"vfi_{code.lower()}"
-# endregion
 
 
-# region 3. VFI
-#   VFI = severity x multiplier x (count / VFI_SAMPLE_SIZE x 100) x VFI_FACTOR
-#   (multiplier = the defect's category multiplier, from the categories table)
-#   and when severity is VFI_CAP_SEVERITY, the VFI is at most VFI_CAP.
-# VFI, Total VFI Cig., %In Spec, % O and the targets are only calculated for this Bagian
-# (devices.bagian). Otherwise they stay empty, as in the calculation workbook.
 VFI_BAGIAN = "Rolling & Cutting"
 VFI_SAMPLE_SIZE = 6
 VFI_FACTOR = 5
 VFI_CAP = 30
 VFI_CAP_SEVERITY = 1
-# endregion
 
 
-# region 4. CIGARETTE WEIGHT
-CW_DIVISOR = 3  # Each Avg CW is the weight of 3 cigarettes.
+CW_DIVISOR = 3
 CIGARETTES_PER_SAMPLE = 6
-# Each cigarette's weight is rounded to 0.01 g, then put in its 0.05 g range ("2.00-2.04").
-# The range's middle (2.02) is the cigarette's CW, used by the averages and %In Spec.
 CW_RANGE_STEP_HUNDREDTHS = 5
-IN_SPEC_DIVISOR = 6  # A missing measurement counts as not in spec.
+IN_SPEC_DIVISOR = 6
 SPEC_TEXT_FORMAT = "{low:.2f} - {high:.2f}"
-# endregion
 
 
-# region 5. PLANT FACTORIES
-# PLANT: (Factory, Product). Matched ignoring case.
 PLANT_FACTORIES = {
     "RK1": ("PH", "SKT"),
     "RK2": ("PH", "SKT"),
@@ -81,47 +52,24 @@ PLANT_FACTORIES = {
     "REG3": ("PV", "SKT"),
 }
 MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-# endregion
 
 
-# region 6. ARCHIVE
-# One archive per report date and Set Sample, in archive_folder_path:
-#   <archive_folder_path>/<ARCHIVE_SUBFOLDER>/<ARCHIVE_FILE_NAME>
-# Placeholders: {plant}, {building}, {unit} (from the device), {report_date} (the inspection
-# date), {created} (when the archive was made), {iso_year}, {iso_week} (of report_date),
-# {set_sample} and, in the file name only, {sequence}: one more than the highest existing file
-# with the same name.
-# Archives are kept even if a later step fails, so nothing measured is lost.
 ARCHIVE_SUBFOLDER = "{plant}/{iso_year}/{iso_week:02d}"
 ARCHIVE_FILE_NAME = (
     "{plant}_{building}_{unit}_{report_date:%y%m%d}_{created:%y%m%d%H%M%S}_{set_sample:02d}_{sequence:03d}.xlsx"
 )
-# Spaces in plant/building/unit become this, so "GEDUNG 14" is written "GEDUNG-14".
 ARCHIVE_NAME_SPACE_REPLACEMENT = "-"
 ARCHIVE_SHEET_NAME = "PRIMA_IPC_SKT"
 ARCHIVE_TABLE_NAME = "Table_PRIMA_IPC"
 ARCHIVE_TABLE_STYLE = "TableStyleLight16"
-# endregion
 
 
-# region 6b. ROW UUID
-# Every row written (archive, Monitoring Plant, Database IPC, Anomaly) gets this ID, so a row can
-# be found in every workbook: PLANT_UNIT_YYMMDD_NNNN, such as RK2_UNIT-6_261130_0001.
-# {report_date} is the inspection date; NNNN counts per plant + unit + date (row_sequences table)
-# and is saved once the report reached the workbooks, so a retried report keeps its IDs.
 ROW_UUID_FORMAT = "{plant}_{unit}_{report_date:%y%m%d}_{number:04d}"
 ROW_UUID_FIELD = "row_uuid"
 ROW_UUID_HEADER = "UUID"
-# Headers added at the end of an existing workbook's table when missing (instead of an error).
 ADD_MISSING_COLUMNS = {ROW_UUID_HEADER}
-# endregion
 
 
-# region FIELDS: what an output column can hold
-# Besides these:
-#   nc_<code>, vfi_<code>   a defect's count and VFI (codes from non_conformities)
-#   ub_1 ... ub_6, uh_1 ... uh_6, cw_range_1 ... cw_range_6, cw_1 ... cw_6
-#   view:<column>           any view column as the server sent it, such as "view:Trial 1"
 FIELDS = {
     "row_number": "One more than the highest number already in the column (the Monitoring Plant's NO)",
     "response_id": "ID tanggapan: YYMMDD###, continuing after configurations.last_response_id",
@@ -184,7 +132,6 @@ VIEW_FIELD_PREFIX = "view:"
 ROW_NUMBER_FIELD = "row_number"
 _DEFECT_FIELD = re.compile(r"(nc|vfi)_[0-9a-z_]+")
 
-# Whole-number fields: shown as 0, every other number as EXCEL_DECIMAL_FORMAT (config.py).
 INTEGER_FIELDS = {
     "row_number", "set_sample", "year", "week", "month", "brand_code", "response_id", "worker_id", "group_id",
     "group_number",
@@ -192,12 +139,10 @@ INTEGER_FIELDS = {
 
 
 def view(column: str) -> str:
-    """The field of a view column as the server sent it: view("Trial 1") is "view:Trial 1"."""
     return f"{VIEW_FIELD_PREFIX}{column}"
 
 
 def is_integer_field(field: str) -> bool:
-    """True for whole-number fields: INTEGER_FIELDS and defect counts (nc_<code>)."""
     return field in INTEGER_FIELDS or field.startswith("nc_")
 
 
@@ -205,11 +150,8 @@ def is_known_field(field: str) -> bool:
     if field.startswith(VIEW_FIELD_PREFIX):
         return bool(field[len(VIEW_FIELD_PREFIX):].strip())
     return field in FIELDS or bool(_DEFECT_FIELD.fullmatch(field))
-# endregion
 
 
-# region 7. OUTPUT COLUMNS
-# The archive is a new workbook, so its columns are exactly these, in this order.
 ARCHIVE_COLUMNS = {
     ROW_UUID_HEADER: ROW_UUID_FIELD,
     "TANGGAL PENGIRIMAN": "submitted_at",
@@ -293,7 +235,6 @@ ARCHIVE_COLUMNS = {
     "TOTAL VFI CIG": "total_vfi_cig",
 }
 
-# SKT PRIMA MONITORING PLANT (monitoring_workbook_path): rows appended to this worksheet.
 MONITORING_PLANT_SHEET = "DATABASE"
 MONITORING_PLANT_COLUMNS = {
     "NO": ROW_NUMBER_FIELD,
@@ -308,7 +249,6 @@ MONITORING_PLANT_COLUMNS = {
     **{f"UH [{number}]": f"uh_{number}" for number in range(1, 7)},
     "CW [1]": "avg_cw_1",
     "CW [2]": "avg_cw_2",
-    # The defect counts as the view sent them (nc_<code>), not their VFI.
     "IF": nc("IF"),
     "IC04": nc("IC04"),
     "IC05": nc("IC05"),
@@ -322,10 +262,8 @@ MONITORING_PLANT_COLUMNS = {
     "SPEC_UPPER_CW": "usl_cw",
 }
 
-# SKT DATABASE IPC (report_workbook_path): rows appended to this worksheet.
 DATABASE_IPC_SHEET = "IPC_SKT"
 DATABASE_IPC_COLUMNS = {
-    # The row UUID (such as RK2_UNIT-6_261130_0001) goes in "ID tanggapan": no separate UUID column.
     "ID tanggapan": ROW_UUID_FIELD,
     "Tanggal pengiriman": "submitted_at",
     "Tanggal Pemeriksaan": "inspected_at_text",
@@ -385,8 +323,6 @@ DATABASE_IPC_COLUMNS = {
     "Loc.-Brand": "loc_brand",
 }
 
-# ANOMALY (anomaly_workbook_path): an inspection with any reading past its brand's anomaly
-# tolerance is appended here. If the workbook doesn't exist it is created with these headers.
 ANOMALY_SHEET = "ANOMALY"
 ANOMALY_TABLE_NAME = "Table_ANOMALY"
 ANOMALY_COLUMNS = {
@@ -419,11 +355,9 @@ ANOMALY_COLUMNS = {
     "TARGET CW": "anomaly_target_cw",
     "ANOMALY TOLERANCE CW": "anomaly_tolerance_cw",
 }
-# endregion
 
 
 def find_unknown_fields() -> list:
-    """"<output>: <header> -> <field>" for each output column whose field doesn't exist."""
     outputs = {
         "ARCHIVE_COLUMNS": ARCHIVE_COLUMNS,
         "MONITORING_PLANT_COLUMNS": MONITORING_PLANT_COLUMNS,

@@ -1,9 +1,3 @@
-"""The one job the server does for every request: the report of the samples not delivered yet.
-
-run():        samples after the last *successful* report -> sent_reports row (pending) -> data
-on_success(): the row becomes success, so the next report starts after its last End
-on_failed():  the row becomes failed, so the next report sends the same samples again
-"""
 import logging
 from contextlib import closing
 from datetime import datetime, timezone
@@ -15,35 +9,28 @@ from models.SentReport import SentReport
 from services.mysql_service import fetch_samples_after, newest_end
 from services.settings_service import load_identity, load_mysql_settings
 from utils.progress import NULL_PROGRESS
+from utils.terminal import LOG_SUCCESS
 
 log = logging.getLogger(__name__)
 
 
 class ServerJob:
-    """Base interface: TcpServer calls these on its single connection thread."""
-
     def run(self, token: str, client_address: str, progress=NULL_PROGRESS) -> dict:
-        """Do the job for request `token`; the returned dict is sent to the client as `data`.
-        Raise to send the client an error response (on_success/on_failed are then not called).
-        progress.detail(...) shows what it is doing in the connection's progress bar."""
         raise NotImplementedError
 
     def on_success(self, token: str, data: dict) -> None:
-        """The client processed `data` successfully."""
+        pass
 
     def on_failed(self, token: str, data: dict, reason: str) -> None:
-        """The client failed, or never told its result. reason: failed | no_result | invalid_result."""
+        pass
 
 
 class ReportJob(ServerJob):
-    """The report job, backed by MySQL (samples) and SQLite (sent_reports, settings)."""
-
     def __init__(self, connect: Callable = connect_to_database, fetch_samples: Callable = fetch_samples_after) -> None:
         self._connect = connect
         self._fetch_samples = fetch_samples
 
     def recover(self) -> None:
-        """At start-up: reports left pending by a crash never got a result, so they failed."""
         with closing(self._connect()) as connection:
             count = fail_pending_reports(connection, "server_restarted")
         if count:
@@ -83,7 +70,8 @@ class ReportJob(ServerJob):
     def on_success(self, token: str, data: dict) -> None:
         with closing(self._connect()) as connection:
             complete_sent_report(connection, token, SentReport.SUCCESS, None)
-        log.info("REPORT_SUCCESS: token=%s samples=%s", token, data["report"]["sample_count"])
+        log.info("REPORT_SUCCESS: token=%s samples=%s", token, data["report"]["sample_count"],
+                 extra=LOG_SUCCESS)
 
     def on_failed(self, token: str, data: dict, reason: str) -> None:
         with closing(self._connect()) as connection:

@@ -1,7 +1,4 @@
-# models/Subbrand.py - id is required (no AUTOINCREMENT): it is the Brand Code of the reports.
-# Each subbrand (model, such as DSS12) belongs to a brand (brand_id).
 def up(connection):
-    """Create `subbrands` (explicit id, FK brand, cigarette_amount >= 0)."""
     connection.execute("""
         CREATE TABLE subbrands (
             id               INTEGER PRIMARY KEY,

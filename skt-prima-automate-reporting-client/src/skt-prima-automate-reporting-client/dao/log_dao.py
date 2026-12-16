@@ -1,4 +1,3 @@
-"""SQL for the `logs` table (one row per report fetched from a device)."""
 import sqlite3
 from typing import Optional
 

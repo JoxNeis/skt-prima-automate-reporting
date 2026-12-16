@@ -1,8 +1,3 @@
-"""Microsoft Excel through pywin32: a hidden Excel of its own, opening and saving workbooks.
-
-Existing workbooks (Monitoring Plant, Database IPC, Anomaly) are only written through Excel,
-so their dashboards, charts, tables and formulas are kept.
-"""
 import gc
 import logging
 import traceback
@@ -16,14 +11,13 @@ from utils.errors import ConfigurationError, ExcelDatabaseError, WorkbookLockedE
 log = logging.getLogger(__name__)
 
 EXCEL_QUIT_SECONDS = 10
-MSO_AUTOMATION_SECURITY_FORCE_DISABLE = 3  # Macros in the workbooks don't run.
+MSO_AUTOMATION_SECURITY_FORCE_DISABLE = 3
 EXCEL_PROG_ID = "Excel.Application"
 XL_CALCULATION_MANUAL = -4135
 XL_CALCULATION_AUTOMATIC = -4105
 
 
 def is_excel_available() -> bool:
-    """True if pywin32 and Microsoft Excel are installed."""
     try:
         import win32com.client  # noqa: F401
         winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, EXCEL_PROG_ID))
@@ -33,8 +27,6 @@ def is_excel_available() -> bool:
 
 
 class ExcelApplication:
-    """A hidden Excel of its own, for the time of a `with` block."""
-
     def __init__(self) -> None:
         self.application = None
         self._workbooks: list = []
@@ -42,8 +34,6 @@ class ExcelApplication:
         self._process_id = None
 
     def track(self, holder: Any) -> None:
-        """Remember an object holding Excel objects (workbook/worksheet/table attributes), so they
-        are released when Excel closes."""
         self._holders.append(holder)
 
     def __enter__(self) -> "ExcelApplication":
@@ -78,7 +68,6 @@ class ExcelApplication:
         return self
 
     def open_workbook(self, workbook_path: Path, label: str) -> Any:
-        """Open the workbook for writing. Raises WorkbookLockedError if someone has it open."""
         check_workbook_not_locked(workbook_path)
         with com_errors(f"{label}: {workbook_path} couldn't be opened. If it's damaged, open it in Excel to repair it"):
             workbook = self.application.Workbooks.Open(
@@ -87,8 +76,6 @@ class ExcelApplication:
             )
         self._workbooks.append(workbook)
         if len(self._workbooks) == 1:
-            # Excel's calculation mode can only be set once a workbook is open. Without this, every
-            # write recalculates every open workbook (dashboards, charts) before the next write.
             with com_errors(f"{label}: Excel's calculation couldn't be paused"):
                 self.application.Calculation = XL_CALCULATION_MANUAL
                 self.application.EnableEvents = False
@@ -99,8 +86,6 @@ class ExcelApplication:
         return workbook
 
     def calculate_automatically(self) -> None:
-        """Turn automatic calculation back on (one recalculation), before saving, so the workbooks
-        are saved calculated and with their usual calculation mode."""
         with com_errors("Excel's calculation couldn't be turned back on"):
             self.application.Calculation = XL_CALCULATION_AUTOMATIC
 
@@ -108,7 +93,6 @@ class ExcelApplication:
         import pythoncom
 
         if exc_traceback is not None:
-            # The failed calls' variables still hold Excel objects, which would keep Excel open.
             traceback.clear_frames(exc_traceback)
         for workbook in self._workbooks:
             try:
@@ -116,7 +100,6 @@ class ExcelApplication:
             except Exception as error:
                 log.debug("Closing a workbook failed: %s", error)
         self._workbooks.clear()
-        # Excel only closes once Python holds none of its objects.
         for holder in self._holders:
             for name in ("workbook", "worksheet", "table"):
                 if hasattr(holder, name):
@@ -133,7 +116,6 @@ class ExcelApplication:
         self._end_process()
 
     def _end_process(self) -> None:
-        """Wait for this Excel to close, and end it if it doesn't, so no hidden Excel is left."""
         if self._process_id is None:
             return
         import win32api
@@ -154,7 +136,6 @@ class ExcelApplication:
 
 @contextmanager
 def com_errors(context: str) -> Iterator[None]:
-    """Turn an Excel (COM) error into an ExcelDatabaseError with a readable message."""
     try:
         yield
     except ExcelDatabaseError:
@@ -166,7 +147,6 @@ def com_errors(context: str) -> Iterator[None]:
 
 
 def describe_com_error(error: Exception) -> str:
-    """The message of a pywintypes.com_error: Excel's own text when there is one."""
     arguments = getattr(error, "args", ())
     if len(arguments) >= 3 and isinstance(arguments[2], tuple) and len(arguments[2]) > 2 and arguments[2][2]:
         return str(arguments[2][2]).strip()
@@ -176,7 +156,6 @@ def describe_com_error(error: Exception) -> str:
 
 
 def check_workbook_not_locked(workbook_path: Path) -> None:
-    """Raises WorkbookLockedError if the workbook is open in Excel or can't be written."""
     lock_file = workbook_path.with_name(f"~${workbook_path.name}")
     if lock_file.exists():
         raise WorkbookLockedError(
@@ -195,7 +174,6 @@ def check_workbook_not_locked(workbook_path: Path) -> None:
 
 
 def save_workbook(workbook: Any, workbook_path: Path) -> None:
-    """Save with Excel, which writes a new file before replacing the old one."""
     try:
         workbook.Save()
     except Exception as error:

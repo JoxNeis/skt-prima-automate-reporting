@@ -1,10 +1,8 @@
 @echo off
-rem Double-click on the client PC: opens the client settings page in the browser.
 setlocal
 cd /d "%~dp0"
 title SKT PRIMA - Client settings
 
-rem Use the project's virtual environment if there is one, otherwise Python on PATH.
 set "PYTHON="
 if exist ".venv\Scripts\python.exe" set "PYTHON=.venv\Scripts\python.exe"
 if not defined PYTHON where python >nul 2>nul && set "PYTHON=python"

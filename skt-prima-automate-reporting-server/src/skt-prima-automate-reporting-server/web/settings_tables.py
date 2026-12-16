@@ -1,5 +1,3 @@
-"""What the server's settings page shows: the configuration, the report history, a settings
-check, and the device file to import on the client (identity + TLS certificate)."""
 import json
 import re
 from contextlib import closing
@@ -10,9 +8,9 @@ from config import (
     CONFIG_BAGIAN,
     CONFIG_BUILDING,
     CONFIG_DEVICE_NAME,
-    CONFIG_IP_ADDRESS,
     CONFIG_LISTEN_HOST,
     CONFIG_LISTEN_PORT,
+    CONFIG_MAC_ADDRESS,
     CONFIG_PLANT,
     CONFIG_REPORT_END_COLUMN,
     CONFIG_REPORT_VIEW,
@@ -24,7 +22,7 @@ from config import (
 from dao.sent_report_dao import fail_pending_reports, last_success_end
 from database.connect_to_database import connect_to_database
 from services.mysql_service import fetch_samples_after
-from services.settings_service import load_identity, load_mysql_settings
+from services.settings_service import current_ip_address, load_identity, load_mysql_settings
 from services.tls_service import ensure_certificate
 from web.crud import Column, Crud, SettingsError, TableDef
 from web.web_server import Download
@@ -39,7 +37,9 @@ TABLES = [
         note=(
             f"This device ({CONFIG_DEVICE_NAME}, {CONFIG_SERIAL_CODE}, {CONFIG_PLANT}, {CONFIG_BUILDING}, "
             f"{CONFIG_UNIT}, {CONFIG_BAGIAN}) is sent to the client in the device file.\n"
-            f"{CONFIG_IP_ADDRESS}: the IP the client connects to (empty = detected).\n"
+            f"{CONFIG_MAC_ADDRESS}: the MAC address of the network adapter the client reaches this device "
+            f"by. Filled in at the first start; empty it to detect it again at the next start. The client "
+            f"finds the current IP from it, so no IP is saved.\n"
             f"{CONFIG_LISTEN_HOST} / {CONFIG_LISTEN_PORT}: where the server listens (restart the server after a change).\n"
             f"{CONFIG_REPORT_VIEW} / {CONFIG_REPORT_END_COLUMN}: the view read and its end-time column.\n"
             f"The MySQL connection (MYSQL_HOST, MYSQL_PORT, MYSQL_DATABASE, MYSQL_USER, MYSQL_PASSWORD) "
@@ -87,7 +87,13 @@ def check_settings(_body: dict) -> dict:
             missing = identity.missing()
             report(not missing, "device identity" + (f": set {', '.join(missing)}" if missing else
                                                      f": {identity.name} ({identity.serial_code})"))
-            report(bool(identity.ip_address), f"IP address for clients: {identity.ip_address or 'unknown'}:{identity.port}")
+            ip_address = current_ip_address(identity.mac_address)
+            if not identity.mac_address:
+                report(False, f"MAC address couldn't be detected: set {CONFIG_MAC_ADDRESS}")
+            elif not ip_address:
+                report(False, f"MAC address {identity.mac_address}: no connected network adapter of this PC has it")
+            else:
+                report(True, f"MAC address for clients: {identity.mac_address} (now at {ip_address}:{identity.port})")
         except Exception as error:  # noqa: BLE001
             report(False, str(error))
         try:
@@ -108,12 +114,13 @@ def check_settings(_body: dict) -> dict:
 
 
 def device_file(_query: dict) -> Download:
-    """The device file: identity + address + TLS certificate, for the client to import."""
     with closing(connect_to_database()) as connection:
         identity = load_identity(connection)
     missing = identity.missing()
     if missing:
         raise SettingsError(f"Set {', '.join(missing)} in the Configuration first.")
+    if not identity.mac_address:
+        raise SettingsError(f"The MAC address couldn't be detected. Set {CONFIG_MAC_ADDRESS} in the Configuration first.")
     ensure_certificate()
     content = {
         "format": DEVICE_FILE_FORMAT,

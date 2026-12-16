@@ -1,5 +1,3 @@
-"""Checks the server's report (rows of the summary_report view) and turns each sample into a
-calculated record, before any file is touched. Also numbers the records' ID tanggapan."""
 import logging
 import re
 import sqlite3
@@ -40,8 +38,6 @@ BASE_VIEW_COLUMNS = (
 
 @dataclass
 class Catalog:
-    """Reference data from SQLite: groups by name, specifications by brand, non-conformities."""
-
     groups: list
     specifications: dict
     non_conformities: list
@@ -58,18 +54,15 @@ class Catalog:
             raise ConfigurationError(str(error)) from error
 
     def find_group(self, group_name: str) -> Optional[Group]:
-        """Group by name, ignoring case and repeated spaces."""
         return self._by_name.get(normalize_header_name(group_name))
 
     def specification_for(self, group: Group, day: date) -> Optional[Specification]:
-        """The group's brand specification valid on `day` (newest valid_from wins)."""
         for specification in self.specifications.get(group.brand.id, []):
             if specification.is_valid_on(day):
                 return specification
         return None
 
     def defects_on(self, day: date) -> list:
-        """Defects (non-conformities) valid on `day`."""
         defects = []
         for item in self.non_conformities:
             if not item.is_valid_on(day):
@@ -84,17 +77,13 @@ class Catalog:
 
 @dataclass(frozen=True)
 class PreparedRecords:
-    """The validated and calculated report, ready to write. Each record has its response ID."""
-
     records: list
     submission_datetime: datetime
     models: list
-    # {(plant, unit, report_date): last number} to save once the report reached the workbooks
     row_sequences: dict = field(default_factory=dict)
 
 
 def validate_report_data(data: Any) -> list:
-    """The report's samples. Raises InvalidInputError unless `data` has the server's shape."""
     if not isinstance(data, dict):
         raise InvalidInputError("The server's data must be a JSON object.")
     report = data.get("report")
@@ -115,7 +104,6 @@ def validate_report_data(data: Any) -> list:
 
 
 def check_device(device: Device, data: dict) -> None:
-    """Raises ConfigurationError if the device lacks what the reports need; warns on identity mismatch."""
     missing = [name for name in ("plant", "building", "unit", "bagian") if not getattr(device, name)]
     if missing:
         raise ConfigurationError(
@@ -127,13 +115,12 @@ def check_device(device: Device, data: dict) -> None:
     sent = (data.get("device") or {}).get("serial_code") if isinstance(data, dict) else None
     if sent and device.serial_code and str(sent).strip().casefold() != device.serial_code.casefold():
         log.warning(
-            "%s answered as device %r, not %r. Check its IP address on the settings page.",
+            "%s answered as device %r, not %r. Check its MAC address on the settings page.",
             device.ip_address, sent, device.serial_code,
         )
 
 
 def parse_submission_datetime(value: Any, local_timezone: tzinfo, current_time: Optional[datetime]) -> datetime:
-    """'responded_at' in the local time zone; the current time if missing."""
     if value is None:
         now = current_time or datetime.now(local_timezone)
         log.warning("The report has no 'responded_at'. Using the current time: %s", now.isoformat())
@@ -150,7 +137,6 @@ def parse_submission_datetime(value: Any, local_timezone: tzinfo, current_time: 
 
 
 def build_metadata(device: Device, submission_datetime: datetime) -> dict:
-    """Fields that are the same for every sample: when it was sent and the device it came from."""
     return {
         "submitted_at": submission_datetime.replace(tzinfo=None),
         "plant": device.plant,
@@ -164,7 +150,6 @@ def build_metadata(device: Device, submission_datetime: datetime) -> dict:
 
 
 def normalize_source_record(raw_sample: dict, sample_number: int) -> dict:
-    """The sample with normalized keys. Raises InvalidInputError on clashing/unusable names."""
     values: dict = {}
     labels: dict = {}
     for raw_key, value in raw_sample.items():
@@ -202,7 +187,6 @@ def prepare_records(
     load_row_numbers: Optional[Callable[[set], dict]] = None,
     on_sample: Optional[Callable[[int, int], None]] = None,
 ) -> PreparedRecords:
-    """Validates and calculates every sample, before any file is touched."""
     raw_samples = validate_report_data(data)
     check_device(device, data)
     submission_datetime = parse_submission_datetime(data.get("responded_at"), local_timezone, current_time)
@@ -248,18 +232,12 @@ def prepare_records(
     return PreparedRecords(records, submission_datetime, models, row_sequences)
 
 
-# region ROW UUID
 def row_uuid_key(record: dict) -> tuple:
-    """(plant, unit, report date) of a record, cleaned like the archive name."""
     return (clean_name_part(record["plant"], "plant"), clean_name_part(record["unit"], "unit"),
             record["inspection_date"])
 
 
 def assign_row_uuids(records: list, load_row_numbers: Callable[[set], dict]) -> tuple:
-    """(records each with ROW_UUID_FIELD, {key: new last number}).
-
-    Numbers continue after load_row_numbers({keys}) -> {key: last number saved}.
-    """
     keys = {row_uuid_key(record) for record in records}
     numbers = dict(load_row_numbers(keys))
     result = []
@@ -270,21 +248,16 @@ def assign_row_uuids(records: list, load_row_numbers: Callable[[set], dict]) -> 
         result.append({**record, ROW_UUID_FIELD: ROW_UUID_FORMAT.format(
             plant=plant, unit=unit, report_date=report_date, number=numbers[key])})
     return result, {key: numbers[key] for key in keys}
-# endregion
 
 
-# region ID tanggapan
 def format_response_id(submission_date: date, number: int) -> str:
-    """"261106001" for the first record of 6 November 2026."""
     return f"{submission_date:%y%m%d}{number:03d}"
 
 
 def check_last_response_id(value: Optional[str]) -> Optional[str]:
-    """The stored last_response_id, or None. Raises ConfigurationError if it isn't an ID."""
     if value is None:
         return None
     if RESPONSE_ID_PATTERN.fullmatch(value.strip()) is None:
-        # Don't guess: starting again at 001 could reuse IDs already in SKT DATABASE IPC.
         raise ConfigurationError(
             f"last_response_id {value!r} isn't an ID such as \"261106003\". Set it to the last ID "
             "tanggapan in SKT DATABASE IPC on the settings page."
@@ -293,7 +266,6 @@ def check_last_response_id(value: Optional[str]) -> Optional[str]:
 
 
 def assign_response_ids(records: list, last_response_id: Optional[str], submission_date: date) -> list:
-    """The records, each with its response ID as the first field."""
     prefix = submission_date.strftime("%y%m%d")
     last_number = 0
     if last_response_id is not None:
@@ -304,4 +276,3 @@ def assign_response_ids(records: list, last_response_id: Optional[str], submissi
         {RESPONSE_ID_KEY: format_response_id(submission_date, last_number + offset), **record}
         for offset, record in enumerate(records, start=1)
     ]
-# endregion

@@ -1,11 +1,3 @@
-"""Worksheet operations shared by every output workbook.
-
-- Existing workbooks: rows are appended through Excel (pywin_service), below the last data row,
-  extending the Excel Table and filling formula columns down.
-- New workbooks (archive, a missing anomaly workbook): created with openpyxl.
-Every written date uses EXCEL_DATE_FORMAT / EXCEL_DATETIME_FORMAT (DD-MMM-YYYY) and every
-number EXCEL_DECIMAL_FORMAT (DISPLAY_DECIMAL_DIGIT digits) or, for whole-number fields, EXCEL_INTEGER_FORMAT.
-"""
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -42,9 +34,7 @@ XL_PREVIOUS = 2
 MAX_COLUMN_WIDTH = 40
 
 
-# region FORMATS
 def number_format_for(field_name: str, value: Any) -> Optional[str]:
-    """The Excel number format of a value of `field_name`, or None to leave the cell's format."""
     if isinstance(value, datetime):
         return EXCEL_DATETIME_FORMAT
     if isinstance(value, date):
@@ -55,7 +45,6 @@ def number_format_for(field_name: str, value: Any) -> Optional[str]:
 
 
 def to_excel_value(value: Any) -> Any:
-    """The value as written to Excel through COM: dates as serial numbers, text kept as text."""
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, (int, float)):
@@ -64,10 +53,8 @@ def to_excel_value(value: Any) -> Any:
         return to_excel(value.replace(tzinfo=None) if isinstance(value, datetime) else value)
     text = str(value)
     return f"'{text}" if text else None
-# endregion
 
 
-# region NEW WORKBOOK (openpyxl)
 def create_new_workbook(
     path: Path,
     sheet_name: str,
@@ -76,10 +63,6 @@ def create_new_workbook(
     columns: dict,
     records: list,
 ) -> None:
-    """Create a workbook with `columns` as headers and one row per record, inside an Excel Table.
-
-    Never overwrites: raises ArchiveCollisionError if `path` already exists.
-    """
     headers = list(columns)
     normalized = [normalize_header_name(header) for header in headers]
     if any(not header.strip() for header in headers) or len(set(normalized)) != len(normalized):
@@ -113,7 +96,6 @@ def create_new_workbook(
 
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        # "x" creates the file only if it doesn't exist, so a workbook is never overwritten.
         with path.open("xb") as file:
             workbook.save(file)
     except FileExistsError as error:
@@ -122,14 +104,10 @@ def create_new_workbook(
         if path.exists():
             path.unlink()
         raise
-# endregion
 
 
-# region APPEND (Excel)
 @dataclass
 class OutputSheet:
-    """An open workbook and the worksheet to append to."""
-
     label: str
     workbook_path: Path
     workbook: Any
@@ -158,7 +136,6 @@ class OutputSheet:
 
 
 def open_output_sheet(excel: ExcelApplication, label: str, workbook_path: Path, sheet_name: str, columns: dict) -> OutputSheet:
-    """Open the workbook in Excel, find the worksheet and match the column dictionary to its headers."""
     workbook = excel.open_workbook(workbook_path, label)
     with com_errors(f"{label}: {workbook_path} couldn't be read"):
         worksheet = locate_worksheet(workbook, sheet_name, label)
@@ -179,8 +156,6 @@ def open_output_sheet(excel: ExcelApplication, label: str, workbook_path: Path, 
 
 
 def _add_missing_columns(worksheet: Any, table: Any, headers: list, columns: dict, label: str) -> bool:
-    """Add each ADD_MISSING_COLUMNS header of `columns` that the worksheet lacks, at the end of its
-    Excel Table (or after the last header). Saved with the rows. Returns True if any was added."""
     present = {normalize_header_name(header) for header in headers}
     missing = [header for header in columns
                if header in ADD_MISSING_COLUMNS and normalize_header_name(header) not in present]
@@ -195,7 +170,6 @@ def _add_missing_columns(worksheet: Any, table: Any, headers: list, columns: dic
 
 
 def locate_worksheet(workbook: Any, sheet_name: str, label: str) -> Any:
-    """The worksheet with that name, ignoring case."""
     names = []
     for worksheet in workbook.Worksheets:
         if worksheet.Name.casefold() == sheet_name.casefold():
@@ -208,7 +182,6 @@ def locate_worksheet(workbook: Any, sheet_name: str, label: str) -> Any:
 
 
 def read_headers(worksheet: Any) -> list:
-    """The header row, up to the last named column. Raises TableHeaderError if empty."""
     last_column = worksheet.Cells(HEADER_ROW, worksheet.Columns.Count).End(XL_TO_LEFT).Column
     values = list(_as_rows(worksheet.Range(worksheet.Cells(HEADER_ROW, 1), worksheet.Cells(HEADER_ROW, last_column)).Value)[0])
     while values and (values[-1] is None or not str(values[-1]).strip()):
@@ -226,9 +199,6 @@ def _find_table(worksheet: Any) -> Any:
 
 
 def _read_contents(worksheet: Any, table: Any, last_column: int) -> list:
-    """The cells below the headers, as FormulaR1C1: formulas start with "=", empty cells are ""."""
-    # Not UsedRange: formatting a whole column stretches it to row 1,048,576, and reading
-    # that block over COM takes minutes. Find("*") stops at the last cell with content.
     last_cell = worksheet.Cells.Find(
         What="*", After=worksheet.Cells(1, 1), LookIn=XL_FORMULAS, LookAt=XL_PART,
         SearchOrder=XL_BY_ROWS, SearchDirection=XL_PREVIOUS,
@@ -243,14 +213,12 @@ def _read_contents(worksheet: Any, table: Any, last_column: int) -> list:
 
 
 def _as_rows(value: Any) -> list:
-    """Excel returns one cell as a value, and a range as a tuple of row tuples."""
     if isinstance(value, tuple):
         return [row if isinstance(row, tuple) else (row,) for row in value]
     return [(value,)]
 
 
 def resolve_columns(headers: list, columns: dict, formula_columns: set, where: str) -> dict:
-    """{column number: field} for the column dictionary {header: field}."""
     columns_by_name: dict = {}
     for column, header in enumerate(headers, start=1):
         if header:
@@ -280,7 +248,6 @@ def resolve_columns(headers: list, columns: dict, formula_columns: set, where: s
 
 
 def find_last_data_row(contents: list) -> int:
-    """The last row with a value that isn't a formula, or HEADER_ROW if there is none."""
     for index in range(len(contents) - 1, -1, -1):
         if any(_is_value(cell) for cell in contents[index]):
             return HEADER_ROW + 1 + index
@@ -288,7 +255,6 @@ def find_last_data_row(contents: list) -> int:
 
 
 def find_column_formulas(contents: list, last_row: int) -> dict:
-    """{column: R1C1 formula}: each column's lowest formula in the last data rows."""
     formulas = {}
     last_searched = max(last_row, HEADER_ROW + 1)
     first_row = max(HEADER_ROW + 1, last_searched - FORMULA_SEARCH_ROWS + 1)
@@ -300,7 +266,6 @@ def find_column_formulas(contents: list, last_row: int) -> dict:
 
 
 def _next_row_number(target: OutputSheet, contents: list) -> int:
-    """One more than the highest number in the row_number column (NO), or 1."""
     column = next((column for column, name in target.columns.items() if name == ROW_NUMBER_FIELD), None)
     if column is None:
         return 1
@@ -317,10 +282,6 @@ def _is_value(cell: Any) -> bool:
 
 
 def append_records(target: OutputSheet, records: list) -> tuple:
-    """Write one row per record below the last data row, in Excel. Nothing is saved yet.
-
-    Returns (first row, last row) written.
-    """
     if not records:
         raise ValueError("There are no rows to append.")
 
@@ -348,7 +309,7 @@ def append_records(target: OutputSheet, records: list) -> tuple:
             row_range(template_row, template_row).Copy(row_range(copy_from, end_row))
 
         rows = []
-        cell_formats: dict = {}  # (row offset, column) -> format
+        cell_formats: dict = {}
         for offset, record in enumerate(records):
             row = []
             for column in range(1, target.last_column + 1):
@@ -365,8 +326,6 @@ def append_records(target: OutputSheet, records: list) -> tuple:
                     cell_formats[(offset, column)] = number_format
                 row.append(to_excel_value(value))
             rows.append(tuple(row))
-        # One write for all the rows: values, and the formulas in R1C1 notation, which moves
-        # their relative references to each new row.
         row_range(start_row, end_row).FormulaR1C1 = tuple(rows)
         _apply_formats(worksheet, start_row, cell_formats)
 
@@ -376,7 +335,6 @@ def append_records(target: OutputSheet, records: list) -> tuple:
 
 
 def _apply_formats(worksheet: Any, start_row: int, cell_formats: dict) -> None:
-    """Set the number formats, one Range call per run of rows sharing a column and format."""
     by_column: dict = {}
     for (offset, column), number_format in cell_formats.items():
         by_column.setdefault(column, {}).setdefault(number_format, []).append(offset)
@@ -396,8 +354,6 @@ def _apply_formats(worksheet: Any, start_row: int, cell_formats: dict) -> None:
 
 
 def _extend_table(target: OutputSheet, end_row: int) -> None:
-    """Resize the Excel Table, in one call, so it reaches end_row. The formulas and formats of the
-    new rows are written by append_records."""
     table = target.table
     if table is None:
         if target.worksheet.AutoFilterMode:
@@ -413,17 +369,11 @@ def _extend_table(target: OutputSheet, end_row: int) -> None:
     first_column = table_range.Column
     last_column = first_column + table_range.Columns.Count - 1
     table.Resize(worksheet.Range(worksheet.Cells(table_range.Row, first_column), worksheet.Cells(end_row, last_column)))
-# endregion
 
 
-# region OUTPUT TARGETS
-@dataclass(frozen=True, eq=False)  # identity-hashed: used as a dict key
+@dataclass(frozen=True, eq=False)
 class OutputTarget:
-    """An existing workbook rows are appended to: where its path is configured, which worksheet,
-    and which {header: field} columns."""
-
     label: str
     config_key: str
     sheet_name: str
     columns: dict
-# endregion

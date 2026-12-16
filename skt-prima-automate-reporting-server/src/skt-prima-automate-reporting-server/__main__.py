@@ -1,13 +1,7 @@
-"""Server entry point. Run from the server project folder:
-
-    python src/skt-prima-automate-reporting-server              serve clients until Ctrl+C
-    python src/skt-prima-automate-reporting-server run          the same
-    python src/skt-prima-automate-reporting-server settings     open the settings page
-    python src/skt-prima-automate-reporting-server migrate      only prepare the database
-"""
 import argparse
 import logging
 import sys
+import time
 import webbrowser
 from contextlib import closing
 
@@ -15,16 +9,34 @@ from config import APP_NAME, WEB_HOST, WEB_PORT
 from database.connect_to_database import connect_to_database
 from services.database_service import prepare_database
 from services.job_service import ReportJob
-from services.settings_service import SettingsValueError, listen_address
+from services.settings_service import SettingsValueError, listen_address, prepare_mac_address
 from services.tcp_server_service import TcpServer
 from services.tls_service import TlsSetupError, create_server_context, ensure_certificate
+from utils.dashboard import Dashboard
 from utils.progress import ProgressBar, configure_logging
+from utils.terminal import paint, painter
 
 log = logging.getLogger(__name__)
 
 
-def run_server() -> int:
-    """Prepare TLS, then serve clients one at a time until Ctrl+C. Keeps running after each client."""
+class StatusHeader:
+    def __init__(self) -> None:
+        self.server = None
+        self._started = time.monotonic()
+
+    def lines(self, _max_lines: int) -> list:
+        server = self.server
+        listening = server is not None and server.listening
+        state = (paint(f"● Listening on {server.host}:{server.port}", "success") if listening
+                 else paint("● Not listening yet", "warning"))
+        client = server.connected_client if server is not None else None
+        minutes, seconds = divmod(int(time.monotonic() - self._started), 60)
+        hours, minutes = divmod(minutes, 60)
+        connected = paint(f"1  {client}", "success") if client else "0"
+        return [f" {state}", f" Uptime {hours:02d}:{minutes:02d}:{seconds:02d}   Connected devices {connected}"]
+
+
+def run_server(header: StatusHeader) -> int:
     with ProgressBar("Server start", ["Preparing TLS", "Reading settings", "Checking report history",
                                       "Opening port"]) as bar:
         bar.start("Preparing TLS")
@@ -48,7 +60,7 @@ def run_server() -> int:
         job = ReportJob()
         job.recover()
         bar.start("Opening port", f"{host}:{port}")
-        server = TcpServer(host, port, tls_context, job)
+        server = header.server = TcpServer(host, port, tls_context, job)
         try:
             server.start()
         except OSError as error:
@@ -65,7 +77,6 @@ def run_server() -> int:
 
 
 def run_settings_page(port: int) -> int:
-    """Serve the settings page on 127.0.0.1 until Ctrl+C."""
     from web.settings_tables import GET_ROUTES, PAGE_TITLE, POST_ROUTES, create_crud
     from web.web_server import create_web_server
 
@@ -75,7 +86,8 @@ def run_settings_page(port: int) -> int:
         log.error("The settings page couldn't start on %s:%s: %s", WEB_HOST, port, error)
         return 1
     url = f"http://{WEB_HOST}:{port}/"
-    print(f"Settings page: {url}  (Ctrl+C to stop)")
+    paint_out = painter(sys.stdout)
+    print(f"Settings page: {paint_out(url, 'success')}  {paint_out('(Ctrl+C to stop)', 'dim')}")
     webbrowser.open(url)
     try:
         server.serve_forever()
@@ -84,6 +96,12 @@ def run_settings_page(port: int) -> int:
     finally:
         server.server_close()
     return 0
+
+
+def prepare_app() -> None:
+    prepare_database()
+    with closing(connect_to_database()) as connection:
+        prepare_mac_address(connection)
 
 
 def main(argv: list = None) -> int:
@@ -97,14 +115,18 @@ def main(argv: list = None) -> int:
 
     sys.stdout.reconfigure(errors="backslashreplace")
     configure_logging(logging.INFO)
-    log.info("APP_START: %s", APP_NAME)
-    prepare_database()
+    if args.command in (None, "run"):
+        header = StatusHeader()
+        with Dashboard(APP_NAME, header.lines):
+            log.info("APP_START: %s", APP_NAME)
+            prepare_app()
+            return run_server(header)
 
+    log.info("APP_START: %s", APP_NAME)
+    prepare_app()
     if args.command == "settings":
         return run_settings_page(args.port)
-    if args.command == "migrate":
-        return 0
-    return run_server()
+    return 0
 
 
 if __name__ == "__main__":

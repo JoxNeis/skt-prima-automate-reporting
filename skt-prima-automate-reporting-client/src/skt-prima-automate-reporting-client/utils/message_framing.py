@@ -1,7 +1,3 @@
-"""Length-prefixed JSON messages over a stream socket (TCP has no message boundaries).
-
-Kept identical in the client and server packages: both sides must frame messages the same way.
-"""
 import json
 import socket
 from datetime import date, datetime
@@ -17,14 +13,10 @@ Progress = Callable[[int, int], None]
 
 
 class ProtocolError(Exception):
-    """The peer sent something that is not a valid message."""
+    pass
 
 
 def send_message(sock: socket.socket, message: dict, on_progress: Optional[Progress] = None) -> None:
-    """Send `message` as one framed JSON message. Raises ProtocolError if it is too large.
-
-    on_progress(sent bytes, total bytes) is called as the message goes out.
-    """
     payload = json.dumps(message, default=_json_default).encode("utf-8")
     if len(payload) > MAX_MESSAGE_BYTES:
         raise ProtocolError(f"Message of {len(payload)} bytes is over the {MAX_MESSAGE_BYTES} byte limit")
@@ -39,10 +31,6 @@ def send_message(sock: socket.socket, message: dict, on_progress: Optional[Progr
 
 
 def receive_message(sock: socket.socket, on_progress: Optional[Progress] = None) -> dict:
-    """Read one framed JSON object. Raises ConnectionError on EOF, ProtocolError on bad data.
-
-    on_progress(received bytes, total bytes) is called as the message comes in.
-    """
     size = int.from_bytes(_receive_exactly(sock, LENGTH_PREFIX_BYTES), "big")
     if size > MAX_MESSAGE_BYTES:
         raise ProtocolError(f"Message of {size} bytes is over the {MAX_MESSAGE_BYTES} byte limit")
@@ -68,7 +56,6 @@ def _receive_exactly(sock: socket.socket, size: int, on_progress: Optional[Progr
 
 
 def _json_default(value):
-    """JSON for types json can't encode: dates as ISO text, Decimal as float, UUID as text."""
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     if isinstance(value, Decimal):

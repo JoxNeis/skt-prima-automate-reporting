@@ -1,4 +1,3 @@
-"""Reads the inspection samples from MySQL (the summary_report view)."""
 import re
 from datetime import datetime
 from typing import Optional
@@ -10,14 +9,12 @@ _IDENTIFIER = re.compile(r"[^`\x00]+")
 
 
 def _quote(identifier: str) -> str:
-    """`identifier` for SQL. Raises SettingsValueError on characters that can't be quoted."""
     if not _IDENTIFIER.fullmatch(identifier):
         raise SettingsValueError(f"{identifier!r} can't be used as a MySQL view or column name.")
     return f"`{identifier}`"
 
 
 def fetch_samples_after(settings: MySqlSettings, after: Optional[datetime]) -> list:
-    """Rows of the view whose end column is after `after` (all rows when None), oldest first."""
     import mysql.connector
 
     view, end = _quote(settings.view), _quote(settings.end_column)
@@ -46,7 +43,6 @@ def fetch_samples_after(settings: MySqlSettings, after: Optional[datetime]) -> l
 
 
 def newest_end(samples: list, end_column: str) -> Optional[datetime]:
-    """Newest end value of the samples (rows without one are skipped)."""
     ends = []
     for sample in samples:
         value = sample.get(end_column)

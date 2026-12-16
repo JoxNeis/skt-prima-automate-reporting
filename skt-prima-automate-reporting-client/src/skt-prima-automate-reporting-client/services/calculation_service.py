@@ -1,4 +1,3 @@
-"""The SKT DATABASE IPC calculation, done for each sample of the report (same rules as v2)."""
 import logging
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
@@ -49,9 +48,7 @@ from utils.value_utils import (
 log = logging.getLogger(__name__)
 
 RESPONSE_ID_FIELD = "response_id"
-SPECIFICATION_KEY = "_specification"  # The Specification used, kept on the record (not an output field).
-# Values are compared after rounding to this many decimals, so 2.01 - 0.14 (1.8699999...)
-# still counts 1.87 as in spec, as Excel does.
+SPECIFICATION_KEY = "_specification"
 COMPARISON_DECIMALS = 9
 
 Number = Union[int, float]
@@ -59,8 +56,6 @@ Number = Union[int, float]
 
 @dataclass(frozen=True)
 class SpecLimit:
-    """One measurement's target and tolerance."""
-
     target: float
     tolerance: float
 
@@ -74,7 +69,6 @@ class SpecLimit:
 
 
 def spec_limits(specification: Specification) -> dict:
-    """{"cw" | "be" | "me": SpecLimit} of a specification."""
     return {
         "cw": SpecLimit(specification.cigarette_weight, specification.cigarette_weight_tolerance),
         "be": SpecLimit(specification.burn_end, specification.burn_end_tolerance),
@@ -83,7 +77,6 @@ def spec_limits(specification: Specification) -> dict:
 
 
 def calculate_cw_range(weight: Optional[float]) -> Optional[str]:
-    """0.05 g range of one cigarette's weight: 2.02 -> "2.00-2.04", 2.07 -> "2.05-2.09"."""
     if weight is None:
         return None
     hundredths = int((Decimal(repr(weight)) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
@@ -93,7 +86,6 @@ def calculate_cw_range(weight: Optional[float]) -> Optional[str]:
 
 
 def calculate_cw_range_value(cw_range: Optional[str]) -> Optional[float]:
-    """The CW of a range: its middle, so "2.00-2.04" gives 2.02."""
     if cw_range is None:
         return None
     low, high = (float(part) for part in cw_range.split("-"))
@@ -101,7 +93,6 @@ def calculate_cw_range_value(cw_range: Optional[str]) -> Optional[float]:
 
 
 def calculate_vfi(count: Optional[float], defect: Defect) -> Number:
-    """VFI of one defect count. A missing count counts as 0, as an empty cell does in Excel."""
     count = count or 0
     value = defect.severity * defect.multiplier * (count / VFI_SAMPLE_SIZE * 100) * VFI_FACTOR
     if defect.severity == VFI_CAP_SEVERITY and value > VFI_CAP:
@@ -110,7 +101,6 @@ def calculate_vfi(count: Optional[float], defect: Defect) -> Number:
 
 
 def calculate_average(values: Iterable[Optional[float]]) -> Optional[Number]:
-    """AVERAGE of the values that aren't missing; None when there are none or their sum is 0."""
     numbers = [value for value in values if value is not None]
     if not numbers or sum(numbers) == 0:
         return None
@@ -118,7 +108,6 @@ def calculate_average(values: Iterable[Optional[float]]) -> Optional[Number]:
 
 
 def calculate_percentages(values: Iterable[Optional[float]], limit: SpecLimit) -> tuple:
-    """(% in spec, % below, % above), each counted / IN_SPEC_DIVISOR x 100."""
     low, high = round(limit.low, COMPARISON_DECIMALS), round(limit.high, COMPARISON_DECIMALS)
     numbers = [round(value, COMPARISON_DECIMALS) for value in values if value is not None]
     below = sum(number < low for number in numbers)
@@ -128,7 +117,6 @@ def calculate_percentages(values: Iterable[Optional[float]], limit: SpecLimit) -
 
 
 def calculate_total(values: Iterable[Optional[float]]) -> Number:
-    """SUM of the values that aren't missing (0 when all are)."""
     return _tidy(sum(value for value in values if value is not None))
 
 
@@ -144,7 +132,6 @@ def is_vfi_bagian(bagian: str) -> bool:
 
 
 def _tidy(value: float) -> Number:
-    """Rounds away float noise (0.30000000000000004 -> 0.3); whole numbers become int."""
     value = round(value, 10)
     return int(value) if float(value).is_integer() else value
 
@@ -154,7 +141,6 @@ def _maybe_tidy(value: Optional[float]) -> Optional[Number]:
 
 
 def parse_view_datetime(value: Any, local_timezone: tzinfo, context: str, *, required: bool = True) -> Optional[datetime]:
-    """A view time such as Start as a local datetime without a time zone, for Excel."""
     if is_missing(value) and not required:
         return None
     if isinstance(value, datetime):
@@ -172,7 +158,6 @@ def parse_view_datetime(value: Any, local_timezone: tzinfo, context: str, *, req
 
 
 def parse_set_sample(value: Any, context: str) -> int:
-    """The view's Set Sample as a whole number from 1 up."""
     if is_missing(value):
         raise InvalidInputError(f"{context} has no Set Sample. Check ProcessH_Set of this sample in the database.")
     number = to_nullable_float(value)
@@ -189,7 +174,6 @@ def calculate_record(
     metadata: dict,
     local_timezone: tzinfo,
 ) -> dict:
-    """Every field of one sample (see FIELDS in report_settings.py)."""
     worker_id = sample.get(normalize_source_key(VIEW_WORKER_ID))
     name = f"Sample of worker {worker_id!r}"
 
@@ -255,7 +239,6 @@ def calculate_record(
         "product": product,
         "group_id": normalize_identifier(get(VIEW_GROUP_ID), f"{name}, {VIEW_GROUP_ID}"),
         "group_name": " ".join(str(get(VIEW_GROUP_NAME)).split()),
-        # groups.group_number; a number such as "14" is written as the number 14.
         "group_number": int(group.group_number) if group.group_number.strip().isdigit()
         else (group.group_number.strip() or None),
         "worker_id": normalize_identifier(worker_id, name),
@@ -286,7 +269,6 @@ def calculate_record(
 
 
 def get_field_value(record: dict, field: str) -> Any:
-    """The record's value of a field, such as "avg_cw" or "view:Trial 1"."""
     if field.startswith(VIEW_FIELD_PREFIX):
         return record.get(f"{VIEW_FIELD_PREFIX}{normalize_source_key(field[len(VIEW_FIELD_PREFIX):])}")
     if field == ROW_NUMBER_FIELD:
@@ -298,7 +280,6 @@ def get_field_value(record: dict, field: str) -> Any:
 
 
 def warn_about_unknown_lookups(records: list) -> None:
-    """Warns once about each model without a Brand Code, plant without a Factory, other Bagian."""
     models = sorted({record["model"] for record in records if record.get("brand_code") is None})
     if models:
         log.warning("These groups have no subbrand, so their Brand Code is empty: %s", ", ".join(models))

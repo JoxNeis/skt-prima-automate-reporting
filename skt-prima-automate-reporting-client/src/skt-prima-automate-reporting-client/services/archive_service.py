@@ -1,9 +1,3 @@
-"""The archive: one new workbook per report date and Set Sample, named
-PLANT_GEDUNG_UNIT_YYMMDD(report date)_YYMMDDHHMMSS(archive created)_SS(set sample)_NNN(sequence).xlsx
-
-Archives are never deleted, even when a later step fails: they are the raw record of what the
-device sent, and a retry simply writes new ones (with a new creation time).
-"""
 import logging
 import re
 from datetime import datetime
@@ -25,8 +19,6 @@ log = logging.getLogger(__name__)
 
 
 class _SequenceMarker:
-    """Stands in for {sequence} while the name is built, to find where the number goes."""
-
     MARK = "\x00"
 
     def __init__(self) -> None:
@@ -38,7 +30,6 @@ class _SequenceMarker:
 
 
 def build_archive_path(archive_folder: Path, record: dict, created: datetime) -> Path:
-    """The next free archive path for this device, report date, creation time and Set Sample."""
     report_date = record["inspection_date"]
     iso_year, iso_week, _ = report_date.isocalendar()
     values = {
@@ -72,7 +63,6 @@ def build_archive_path(archive_folder: Path, record: dict, created: datetime) ->
 
 
 def group_for_archive(records: list) -> dict:
-    """{(report date, set sample): records}, in date then Set Sample order."""
     groups: dict = {}
     for record in records:
         groups.setdefault((record["inspection_date"], record["set_sample"]), []).append(record)
@@ -80,11 +70,6 @@ def group_for_archive(records: list) -> dict:
 
 
 def create_archives(archive_folder: Path, records: list, created: datetime, on_file=None) -> list:
-    """Write one archive per report date and Set Sample. Returns the paths written.
-
-    Raises ArchiveCreationError (or ConfigurationError) if one can't be written; archives already
-    written are kept.
-    """
     paths = []
     try:
         groups = group_for_archive(records)

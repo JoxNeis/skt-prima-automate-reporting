@@ -1,9 +1,4 @@
-# models/SentReport.py - one row per report request (the client's token).
-# status: pending (sent, waiting for the client) -> success | failed.
-# The next report starts after the newest last_report_end of a *success* row, so a failed or
-# unanswered report is sent again. Delete success rows on the settings page to resend older data.
 def up(connection):
-    """Create `sent_reports` + indexes."""
     connection.execute("""
         CREATE TABLE sent_reports (
             id               INTEGER PRIMARY KEY AUTOINCREMENT,

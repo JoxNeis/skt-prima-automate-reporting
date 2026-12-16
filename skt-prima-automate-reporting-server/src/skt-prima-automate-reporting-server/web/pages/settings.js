@@ -1,6 +1,4 @@
 "use strict";
-// Settings page: grids and forms are built from /api/schema, so the same page serves the
-// client and the server. Kept identical in both packages.
 
 const state = { schema: null, table: null, rows: [], selectedId: null, uploadAction: null };
 const $ = (id) => document.getElementById(id);
@@ -19,12 +17,21 @@ async function api(path, body) {
 
 function setStatus(text) { $("status").textContent = text; }
 
-function showMessage(text, title = "Settings") {
+function openMessageBox(text, title, okLabel, canCancel) {
+  const box = $("message-box");
   $("message-title").textContent = title;
   $("message-text").textContent = text;
-  $("message-box").showModal();
+  $("message-ok").textContent = okLabel;
+  $("message-ok").className = canCancel ? "danger" : "default";
+  $("message-cancel").hidden = !canCancel;
+  box.returnValue = "";
+  box.showModal();
+  return new Promise((resolve) => { box.onclose = () => resolve(box.returnValue === "ok"); });
 }
-$("message-ok").onclick = $("message-close").onclick = () => $("message-box").close();
+function showMessage(text, title = "Settings") { openMessageBox(text, title, "OK", false); }
+function askToConfirm(text, title, okLabel) { return openMessageBox(text, title, okLabel, true); }
+$("message-ok").onclick = () => $("message-box").close("ok");
+$("message-cancel").onclick = () => $("message-box").close("");
 
 async function run(label, action) {
   setStatus(`${label}...`);
@@ -39,7 +46,6 @@ async function run(label, action) {
   }
 }
 
-// region TABS / GRID
 function renderTabs() {
   const tabs = $("tabs");
   tabs.replaceChildren();
@@ -48,6 +54,7 @@ function renderTabs() {
     button.type = "button";
     button.textContent = table.label;
     button.className = table.name === state.table?.name ? "tab current" : "tab";
+    if (table.name === state.table?.name) button.setAttribute("aria-current", "page");
     button.onclick = () => selectTable(table.name);
     tabs.append(button);
   }
@@ -58,6 +65,7 @@ async function selectTable(name) {
   state.selectedId = null;
   closeEditor();
   renderTabs();
+  $("tabs").querySelector(".current").scrollIntoView({ block: "nearest", inline: "center" });
   $("table-title").textContent = state.table.label;
   $("table-note").textContent = state.table.note || "";
   $("table-note").hidden = !state.table.note;
@@ -83,32 +91,34 @@ function renderGrid() {
   const grid = $("grid");
   grid.replaceChildren();
   const head = grid.createTHead().insertRow();
-  head.append(Object.assign(document.createElement("th"), { className: "row-header" }));
-  for (const column of columns) head.append(Object.assign(document.createElement("th"), { textContent: column.label }));
+  const isNumber = (column) => column.type === "int" || column.type === "real";
+  for (const column of columns) {
+    head.append(Object.assign(document.createElement("th"), { textContent: column.label, className: isNumber(column) ? "number" : "" }));
+  }
   const body = grid.createTBody();
   for (const row of state.rows) {
     const tr = body.insertRow();
     tr.className = row.id === state.selectedId ? "current" : "";
-    tr.append(Object.assign(document.createElement("th"), { className: "row-header" }));
+    tr.tabIndex = 0;
     for (const column of columns) {
       const cell = tr.insertCell();
       const value = column.type === "select" ? optionLabel(column, row[column.name]) : row[column.name];
       cell.textContent = value === null || value === undefined ? "" : String(value);
-      if (column.type === "int" || column.type === "real") cell.className = "number";
+      cell.dataset.label = column.label;
+      if (isNumber(column)) cell.className = "number";
     }
     tr.onclick = () => { state.selectedId = row.id; renderGrid(); if (state.table.can_edit) openEditor(row); };
+    tr.onkeydown = (event) => { if (event.key === "Enter") tr.onclick(); };
   }
   if (!state.rows.length) {
     const cell = body.insertRow().insertCell();
-    cell.colSpan = columns.length + 1;
+    cell.colSpan = columns.length;
     cell.className = "empty";
-    cell.textContent = "No rows.";
+    cell.textContent = state.table.can_create ? "No rows yet. Tap New to add one." : "No rows yet.";
   }
   $("delete-button").disabled = state.selectedId === null;
 }
-// endregion
 
-// region EDITOR
 function openEditor(row) {
   const form = $("editor-form");
   form.replaceChildren();
@@ -128,6 +138,8 @@ function openEditor(row) {
     } else {
       input = document.createElement("input");
       input.type = column.type === "password" ? "password" : column.type === "date" ? "date" : "text";
+      if (column.type === "int") input.inputMode = "numeric";
+      if (column.type === "real") input.inputMode = "decimal";
     }
     input.id = id;
     input.name = column.name;
@@ -140,7 +152,7 @@ function openEditor(row) {
     form.append(label, wrapper);
   }
   $("editor").hidden = false;
-  $("editor").scrollIntoView({ block: "nearest" });
+  $("editor").scrollIntoView({ block: "start" });
 }
 
 function closeEditor() { $("editor").hidden = true; }
@@ -162,7 +174,8 @@ async function saveEditor() {
 
 async function deleteSelected() {
   if (state.selectedId === null) return;
-  if (!confirm(`Delete ${state.table.label} #${state.selectedId}?`)) return;
+  const name = `${state.table.label} #${state.selectedId}`;
+  if (!await askToConfirm(`Delete ${name}?`, "Delete", "Delete")) return;
   const result = await run(`Deleting ${state.table.label}`, () => api("/api/delete", { table: state.table.name, id: state.selectedId }));
   if (result) {
     state.selectedId = null;
@@ -171,17 +184,18 @@ async function deleteSelected() {
     await loadRows();
   }
 }
-// endregion
 
-// region ACTIONS
 function renderActions() {
   const box = $("actions");
   box.replaceChildren();
   $("actions-box").hidden = !state.schema.actions.length;
   for (const action of state.schema.actions) {
-    const button = Object.assign(document.createElement("button"), { type: "button", textContent: action.label, title: action.note || "" });
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: action.label });
     button.onclick = () => runAction(action);
-    box.append(button);
+    const item = document.createElement("div");
+    item.append(button);
+    if (action.note) item.append(Object.assign(document.createElement("p"), { className: "note", textContent: action.note }));
+    box.append(item);
   }
 }
 
@@ -217,11 +231,12 @@ $("upload-input").onchange = async () => {
 function showResult(action, result) {
   const lines = result.lines || (result.message ? [result.message] : ["Done."]);
   const output = $("check-output");
-  output.textContent = lines.join("\n");
+  output.replaceChildren(...lines.map((line) => Object.assign(document.createElement("div"), {
+    textContent: line, className: line.startsWith("OK ") ? "ok" : line.startsWith("FIX ") ? "fix" : "",
+  })));
   output.hidden = false;
   if (result.message && !result.lines) showMessage(result.message, action.label);
 }
-// endregion
 
 async function reloadSchema() {
   const data = await run("Loading", () => api("/api/schema"));
